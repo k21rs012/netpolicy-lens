@@ -25,3 +25,31 @@ def test_native_routeros_exports_match_recorded_packet_observations(tmp_path, mo
     monkeypatch.setattr(main, 'store', SnapshotStore(str(tmp_path / 'native.db')))
     result = lab.validate_native(TestClient(main.app), ROOT / 'lab/evidence/routeros')
     assert result['native_checks'] == 6
+
+
+def test_native_dual_stack_ecmp_exports_match_all_recorded_flows(tmp_path, monkeypatch):
+    monkeypatch.setattr(main, 'store', SnapshotStore(str(tmp_path / 'ecmp.db')))
+    result = lab.validate_native_ecmp(TestClient(main.app), ROOT / 'lab/evidence/routeros-ecmp')
+    assert result['native_checks'] == 8
+    assert result['flow_checks'] == 256
+
+
+@pytest.mark.parametrize('damage', ['export', 'missing_case', 'false_handshake'])
+def test_native_ecmp_rejects_inconsistent_evidence(damage, tmp_path, monkeypatch):
+    import json
+    import shutil
+    evidence = tmp_path / 'evidence'
+    shutil.copytree(ROOT / 'lab/evidence/routeros-ecmp', evidence)
+    report = evidence / 'native.json'
+    native = json.loads(report.read_text())
+    if damage == 'export':
+        with (evidence / 'before/chr0.rsc').open('a') as stream:
+            stream.write('# changed\n')
+    elif damage == 'missing_case':
+        native['checks'].pop()
+    else:
+        native['checks'][0]['flows'][0]['handshake'] = False
+    report.write_text(json.dumps(native))
+    monkeypatch.setattr(main, 'store', SnapshotStore(str(tmp_path / 'ecmp.db')))
+    with pytest.raises(AssertionError):
+        lab.validate_native_ecmp(TestClient(main.app), evidence)

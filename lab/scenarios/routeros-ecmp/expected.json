@@ -1,0 +1,86 @@
+{
+  "name": "routeros-ecmp",
+  "rationale": "独立した2経路を持つdual-stack構成。SSHは入口で拒否。変更後はchr2だけHTTPSを拒否し、全体PARTIAL。",
+  "inventory": {
+    "chr0": {
+      "interfaces": 3,
+      "routes": 4,
+      "policies": 4
+    },
+    "chr1": {
+      "interfaces": 2,
+      "routes": 4,
+      "policies": 4
+    },
+    "chr2": {
+      "interfaces": 2,
+      "routes": 4,
+      "policies": 6
+    },
+    "chr3": {
+      "interfaces": 3,
+      "routes": 4,
+      "policies": 4
+    }
+  },
+  "cases": [
+    {
+      "name": "ipv4-https",
+      "query": {
+        "src": "chr0-ether1",
+        "dst": "chr3-ether3",
+        "protocol": "tcp",
+        "port": 443,
+        "ip_version": 4
+      },
+      "expected": "ALLOW",
+      "after": "PARTIAL",
+      "path_count": 2,
+      "after_verdicts": [
+        "ALLOW",
+        "DENY"
+      ]
+    },
+    {
+      "name": "ipv4-ssh",
+      "query": {
+        "src": "chr0-ether1",
+        "dst": "chr3-ether3",
+        "protocol": "tcp",
+        "port": 22,
+        "ip_version": 4
+      },
+      "expected": "DENY",
+      "after": "DENY"
+    },
+    {
+      "name": "ipv6-https",
+      "query": {
+        "src": "chr0-ether1",
+        "dst": "chr3-ether3",
+        "protocol": "tcp",
+        "port": 443,
+        "ip_version": 6
+      },
+      "expected": "ALLOW",
+      "after": "PARTIAL",
+      "path_count": 2,
+      "after_verdicts": [
+        "ALLOW",
+        "DENY"
+      ]
+    },
+    {
+      "name": "ipv6-ssh",
+      "query": {
+        "src": "chr0-ether1",
+        "dst": "chr3-ether3",
+        "protocol": "tcp",
+        "port": 22,
+        "ip_version": 6
+      },
+      "expected": "DENY",
+      "after": "DENY"
+    }
+  ]
+}

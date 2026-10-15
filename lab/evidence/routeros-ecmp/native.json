@@ -1,0 +1,2417 @@
+{
+  "status": "passed",
+  "created_at": "2026-10-15T13:11:54.740844+00:00",
+  "versions": [
+    "7.23.7 (long-term)",
+    "7.23.7 (long-term)",
+    "7.23.7 (long-term)",
+    "7.23.7 (long-term)"
+  ],
+  "image_sha256": "d97f5b2bb93e84bc7f7a7043cc262c9d8e8a2395055b795a36fa4acd9bc9b240",
+  "export_sha256": {
+    "before/chr2.rsc": "aa7fe4d4116dd0ddd901926131809b61d86532714dd67f91d184ec8194a31a1c",
+    "before/chr3.rsc": "6c6d5e0cd37961195499ad79d86fa42afcdfe2181a597b93604f9e299f493733",
+    "before/chr1.rsc": "d8cbf5bd05e9521e6bfeaba429b8c9fe437c689327e32906537a8ccef9da2bc1",
+    "before/chr0.rsc": "e0015c67dc7fa9be1bb4225e2faeda240b1f1ad6c515d676a290154bbbf1c0b7",
+    "after/chr2.rsc": "28bea61c5fa517ced3f0b3384b7c900bab38a61cd98e261d83e4f4836cff3cbd",
+    "after/chr3.rsc": "5575da034071d1931e53da70d7d3c2275b222279575671bbdaddc627af196a1d",
+    "after/chr1.rsc": "a699d6247d35eab46e61c89e1b0e7941f942da4be2d3b4fa5cfd4ce7e91e690c",
+    "after/chr0.rsc": "cfaadd5b3925453b1592b5302499108519c5790a6a2b6aaebb9054c32975b39b"
+  },
+  "fixture_sha256": {
+    "before/chr2.rsc": "9fdda42c6439c942d62205a2723db59d45ef4ee30e28168b7b3694dbe30d6c02",
+    "before/chr3.rsc": "bf361be871e283ea6e88a068b304a21c7cc5afa0b182fa214c9f03644b030549",
+    "before/chr1.rsc": "b61ffb6dda79079532c3b88f3be2c5c6c10a346a3e8f0f3d2329cb6ad595e531",
+    "before/chr0.rsc": "b361a6dda34d25093978e1462531c835033c444e15a843cc3f18002fa03a5fc3",
+    "after/chr2.rsc": "1183acc6bd14d9068b7a8988ee3051d2f7fe8b75961e1e291ff670e74a8bea27",
+    "after/chr3.rsc": "bf361be871e283ea6e88a068b304a21c7cc5afa0b182fa214c9f03644b030549",
+    "after/chr1.rsc": "b61ffb6dda79079532c3b88f3be2c5c6c10a346a3e8f0f3d2329cb6ad595e531",
+    "after/chr0.rsc": "b361a6dda34d25093978e1462531c835033c444e15a843cc3f18002fa03a5fc3"
+  },
+  "checks": [
+    {
+      "stage": "before",
+      "family": 4,
+      "port": 443,
+      "destination": "10.44.9.20",
+      "result": "ALLOW",
+      "drop_packets": 0,
+      "flows": [
+        {
+          "source": "10.44.1.10",
+          "source_port": 41000,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.11",
+          "source_port": 41001,
+          "branches": [
+            2
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.12",
+          "source_port": 41002,
+          "branches": [
+            2
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.13",
+          "source_port": 41003,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.14",
+          "source_port": 41004,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.15",
+          "source_port": 41005,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.16",
+          "source_port": 41006,
+          "branches": [
+            2
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.17",
+          "source_port": 41007,
+          "branches": [
+            2
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.18",
+          "source_port": 41008,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.19",
+          "source_port": 41009,
+          "branches": [
+            2
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.20",
+          "source_port": 41010,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.21",
+          "source_port": 41011,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.22",
+          "source_port": 41012,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.23",
+          "source_port": 41013,
+          "branches": [
+            2
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.24",
+          "source_port": 41014,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.25",
+          "source_port": 41015,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.26",
+          "source_port": 41016,
+          "branches": [
+            2
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.27",
+          "source_port": 41017,
+          "branches": [
+            2
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.28",
+          "source_port": 41018,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.29",
+          "source_port": 41019,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.30",
+          "source_port": 41020,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.31",
+          "source_port": 41021,
+          "branches": [
+            2
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.32",
+          "source_port": 41022,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.33",
+          "source_port": 41023,
+          "branches": [
+            2
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.34",
+          "source_port": 41024,
+          "branches": [
+            2
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.35",
+          "source_port": 41025,
+          "branches": [
+            2
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.36",
+          "source_port": 41026,
+          "branches": [
+            2
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.37",
+          "source_port": 41027,
+          "branches": [
+            2
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.38",
+          "source_port": 41028,
+          "branches": [
+            2
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.39",
+          "source_port": 41029,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.40",
+          "source_port": 41030,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.41",
+          "source_port": 41031,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        }
+      ]
+    },
+    {
+      "stage": "before",
+      "family": 4,
+      "port": 22,
+      "destination": "10.44.9.20",
+      "result": "DENY",
+      "drop_packets": 32,
+      "flows": [
+        {
+          "source": "10.44.1.10",
+          "source_port": 41100,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.11",
+          "source_port": 41101,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.12",
+          "source_port": 41102,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.13",
+          "source_port": 41103,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.14",
+          "source_port": 41104,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.15",
+          "source_port": 41105,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.16",
+          "source_port": 41106,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.17",
+          "source_port": 41107,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.18",
+          "source_port": 41108,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.19",
+          "source_port": 41109,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.20",
+          "source_port": 41110,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.21",
+          "source_port": 41111,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.22",
+          "source_port": 41112,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.23",
+          "source_port": 41113,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.24",
+          "source_port": 41114,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.25",
+          "source_port": 41115,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.26",
+          "source_port": 41116,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.27",
+          "source_port": 41117,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.28",
+          "source_port": 41118,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.29",
+          "source_port": 41119,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.30",
+          "source_port": 41120,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.31",
+          "source_port": 41121,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.32",
+          "source_port": 41122,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.33",
+          "source_port": 41123,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.34",
+          "source_port": 41124,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.35",
+          "source_port": 41125,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.36",
+          "source_port": 41126,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.37",
+          "source_port": 41127,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.38",
+          "source_port": 41128,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.39",
+          "source_port": 41129,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.40",
+          "source_port": 41130,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.41",
+          "source_port": 41131,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        }
+      ]
+    },
+    {
+      "stage": "before",
+      "family": 6,
+      "port": 443,
+      "destination": "2001:db8:44:9::20",
+      "result": "ALLOW",
+      "drop_packets": 0,
+      "flows": [
+        {
+          "source": "2001:db8:44:1::10",
+          "source_port": 41000,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::11",
+          "source_port": 41001,
+          "branches": [
+            2
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::12",
+          "source_port": 41002,
+          "branches": [
+            2
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::13",
+          "source_port": 41003,
+          "branches": [
+            2
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::14",
+          "source_port": 41004,
+          "branches": [
+            2
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::15",
+          "source_port": 41005,
+          "branches": [
+            2
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::16",
+          "source_port": 41006,
+          "branches": [
+            2
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::17",
+          "source_port": 41007,
+          "branches": [
+            2
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::18",
+          "source_port": 41008,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::19",
+          "source_port": 41009,
+          "branches": [
+            2
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::1a",
+          "source_port": 41010,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::1b",
+          "source_port": 41011,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::1c",
+          "source_port": 41012,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::1d",
+          "source_port": 41013,
+          "branches": [
+            2
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::1e",
+          "source_port": 41014,
+          "branches": [
+            2
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::1f",
+          "source_port": 41015,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::20",
+          "source_port": 41016,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::21",
+          "source_port": 41017,
+          "branches": [
+            2
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::22",
+          "source_port": 41018,
+          "branches": [
+            2
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::23",
+          "source_port": 41019,
+          "branches": [
+            2
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::24",
+          "source_port": 41020,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::25",
+          "source_port": 41021,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::26",
+          "source_port": 41022,
+          "branches": [
+            2
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::27",
+          "source_port": 41023,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::28",
+          "source_port": 41024,
+          "branches": [
+            2
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::29",
+          "source_port": 41025,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::a",
+          "source_port": 41026,
+          "branches": [
+            2
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::b",
+          "source_port": 41027,
+          "branches": [
+            2
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::c",
+          "source_port": 41028,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::d",
+          "source_port": 41029,
+          "branches": [
+            2
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::e",
+          "source_port": 41030,
+          "branches": [
+            2
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::f",
+          "source_port": 41031,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        }
+      ]
+    },
+    {
+      "stage": "before",
+      "family": 6,
+      "port": 22,
+      "destination": "2001:db8:44:9::20",
+      "result": "DENY",
+      "drop_packets": 32,
+      "flows": [
+        {
+          "source": "2001:db8:44:1::10",
+          "source_port": 41100,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::11",
+          "source_port": 41101,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::12",
+          "source_port": 41102,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::13",
+          "source_port": 41103,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::14",
+          "source_port": 41104,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::15",
+          "source_port": 41105,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::16",
+          "source_port": 41106,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::17",
+          "source_port": 41107,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::18",
+          "source_port": 41108,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::19",
+          "source_port": 41109,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::1a",
+          "source_port": 41110,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::1b",
+          "source_port": 41111,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::1c",
+          "source_port": 41112,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::1d",
+          "source_port": 41113,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::1e",
+          "source_port": 41114,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::1f",
+          "source_port": 41115,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::20",
+          "source_port": 41116,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::21",
+          "source_port": 41117,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::22",
+          "source_port": 41118,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::23",
+          "source_port": 41119,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::24",
+          "source_port": 41120,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::25",
+          "source_port": 41121,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::26",
+          "source_port": 41122,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::27",
+          "source_port": 41123,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::28",
+          "source_port": 41124,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::29",
+          "source_port": 41125,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::a",
+          "source_port": 41126,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::b",
+          "source_port": 41127,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::c",
+          "source_port": 41128,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::d",
+          "source_port": 41129,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::e",
+          "source_port": 41130,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::f",
+          "source_port": 41131,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        }
+      ]
+    },
+    {
+      "stage": "after",
+      "family": 4,
+      "port": 443,
+      "destination": "10.44.9.20",
+      "result": "PARTIAL",
+      "drop_packets": 15,
+      "flows": [
+        {
+          "source": "10.44.1.10",
+          "source_port": 42000,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.11",
+          "source_port": 42001,
+          "branches": [
+            2
+          ],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.12",
+          "source_port": 42002,
+          "branches": [
+            2
+          ],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.13",
+          "source_port": 42003,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.14",
+          "source_port": 42004,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.15",
+          "source_port": 42005,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.16",
+          "source_port": 42006,
+          "branches": [
+            2
+          ],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.17",
+          "source_port": 42007,
+          "branches": [
+            2
+          ],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.18",
+          "source_port": 42008,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.19",
+          "source_port": 42009,
+          "branches": [
+            2
+          ],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.20",
+          "source_port": 42010,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.21",
+          "source_port": 42011,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.22",
+          "source_port": 42012,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.23",
+          "source_port": 42013,
+          "branches": [
+            2
+          ],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.24",
+          "source_port": 42014,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.25",
+          "source_port": 42015,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.26",
+          "source_port": 42016,
+          "branches": [
+            2
+          ],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.27",
+          "source_port": 42017,
+          "branches": [
+            2
+          ],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.28",
+          "source_port": 42018,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.29",
+          "source_port": 42019,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.30",
+          "source_port": 42020,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.31",
+          "source_port": 42021,
+          "branches": [
+            2
+          ],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.32",
+          "source_port": 42022,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.33",
+          "source_port": 42023,
+          "branches": [
+            2
+          ],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.34",
+          "source_port": 42024,
+          "branches": [
+            2
+          ],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.35",
+          "source_port": 42025,
+          "branches": [
+            2
+          ],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.36",
+          "source_port": 42026,
+          "branches": [
+            2
+          ],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.37",
+          "source_port": 42027,
+          "branches": [
+            2
+          ],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.38",
+          "source_port": 42028,
+          "branches": [
+            2
+          ],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.39",
+          "source_port": 42029,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.40",
+          "source_port": 42030,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "10.44.1.41",
+          "source_port": 42031,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        }
+      ]
+    },
+    {
+      "stage": "after",
+      "family": 4,
+      "port": 22,
+      "destination": "10.44.9.20",
+      "result": "DENY",
+      "drop_packets": 32,
+      "flows": [
+        {
+          "source": "10.44.1.10",
+          "source_port": 42100,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.11",
+          "source_port": 42101,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.12",
+          "source_port": 42102,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.13",
+          "source_port": 42103,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.14",
+          "source_port": 42104,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.15",
+          "source_port": 42105,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.16",
+          "source_port": 42106,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.17",
+          "source_port": 42107,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.18",
+          "source_port": 42108,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.19",
+          "source_port": 42109,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.20",
+          "source_port": 42110,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.21",
+          "source_port": 42111,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.22",
+          "source_port": 42112,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.23",
+          "source_port": 42113,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.24",
+          "source_port": 42114,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.25",
+          "source_port": 42115,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.26",
+          "source_port": 42116,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.27",
+          "source_port": 42117,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.28",
+          "source_port": 42118,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.29",
+          "source_port": 42119,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.30",
+          "source_port": 42120,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.31",
+          "source_port": 42121,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.32",
+          "source_port": 42122,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.33",
+          "source_port": 42123,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.34",
+          "source_port": 42124,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.35",
+          "source_port": 42125,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.36",
+          "source_port": 42126,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.37",
+          "source_port": 42127,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.38",
+          "source_port": 42128,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.39",
+          "source_port": 42129,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.40",
+          "source_port": 42130,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "10.44.1.41",
+          "source_port": 42131,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        }
+      ]
+    },
+    {
+      "stage": "after",
+      "family": 6,
+      "port": 443,
+      "destination": "2001:db8:44:9::20",
+      "result": "PARTIAL",
+      "drop_packets": 15,
+      "flows": [
+        {
+          "source": "2001:db8:44:1::10",
+          "source_port": 42000,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::11",
+          "source_port": 42001,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::12",
+          "source_port": 42002,
+          "branches": [
+            2
+          ],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::13",
+          "source_port": 42003,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::14",
+          "source_port": 42004,
+          "branches": [
+            2
+          ],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::15",
+          "source_port": 42005,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::16",
+          "source_port": 42006,
+          "branches": [
+            2
+          ],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::17",
+          "source_port": 42007,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::18",
+          "source_port": 42008,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::19",
+          "source_port": 42009,
+          "branches": [
+            2
+          ],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::1a",
+          "source_port": 42010,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::1b",
+          "source_port": 42011,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::1c",
+          "source_port": 42012,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::1d",
+          "source_port": 42013,
+          "branches": [
+            2
+          ],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::1e",
+          "source_port": 42014,
+          "branches": [
+            2
+          ],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::1f",
+          "source_port": 42015,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::20",
+          "source_port": 42016,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::21",
+          "source_port": 42017,
+          "branches": [
+            2
+          ],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::22",
+          "source_port": 42018,
+          "branches": [
+            2
+          ],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::23",
+          "source_port": 42019,
+          "branches": [
+            2
+          ],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::24",
+          "source_port": 42020,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::25",
+          "source_port": 42021,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::26",
+          "source_port": 42022,
+          "branches": [
+            2
+          ],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::27",
+          "source_port": 42023,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::28",
+          "source_port": 42024,
+          "branches": [
+            2
+          ],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::29",
+          "source_port": 42025,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::a",
+          "source_port": 42026,
+          "branches": [
+            2
+          ],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::b",
+          "source_port": 42027,
+          "branches": [
+            2
+          ],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::c",
+          "source_port": 42028,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        },
+        {
+          "source": "2001:db8:44:1::d",
+          "source_port": 42029,
+          "branches": [
+            2
+          ],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::e",
+          "source_port": 42030,
+          "branches": [
+            2
+          ],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::f",
+          "source_port": 42031,
+          "branches": [
+            1
+          ],
+          "server_syn": true,
+          "client_synack": true,
+          "handshake": true
+        }
+      ]
+    },
+    {
+      "stage": "after",
+      "family": 6,
+      "port": 22,
+      "destination": "2001:db8:44:9::20",
+      "result": "DENY",
+      "drop_packets": 32,
+      "flows": [
+        {
+          "source": "2001:db8:44:1::10",
+          "source_port": 42100,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::11",
+          "source_port": 42101,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::12",
+          "source_port": 42102,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::13",
+          "source_port": 42103,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::14",
+          "source_port": 42104,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::15",
+          "source_port": 42105,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::16",
+          "source_port": 42106,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::17",
+          "source_port": 42107,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::18",
+          "source_port": 42108,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::19",
+          "source_port": 42109,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::1a",
+          "source_port": 42110,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::1b",
+          "source_port": 42111,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::1c",
+          "source_port": 42112,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::1d",
+          "source_port": 42113,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::1e",
+          "source_port": 42114,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::1f",
+          "source_port": 42115,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::20",
+          "source_port": 42116,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::21",
+          "source_port": 42117,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::22",
+          "source_port": 42118,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::23",
+          "source_port": 42119,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::24",
+          "source_port": 42120,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::25",
+          "source_port": 42121,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::26",
+          "source_port": 42122,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::27",
+          "source_port": 42123,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::28",
+          "source_port": 42124,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::29",
+          "source_port": 42125,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::a",
+          "source_port": 42126,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::b",
+          "source_port": 42127,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::c",
+          "source_port": 42128,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::d",
+          "source_port": 42129,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::e",
+          "source_port": 42130,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        },
+        {
+          "source": "2001:db8:44:1::f",
+          "source_port": 42131,
+          "branches": [],
+          "server_syn": false,
+          "client_synack": false,
+          "handshake": false
+        }
+      ]
+    }
+  ]
+}

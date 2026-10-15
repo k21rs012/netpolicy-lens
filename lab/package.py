@@ -25,8 +25,10 @@ def main():
             archive.write(file, f'import/{file.name}')
         for file in (ROOT / 'scenarios').glob('*/expected.json'):
             archive.write(file, f'expectations/{file.parent.name}.json')
-        for file in (ROOT / 'evidence/routeros').iterdir():
-            archive.write(file, f'native-routeros/{file.name}')
+        for directory in ('routeros', 'routeros-ecmp'):
+            for file in sorted((ROOT / 'evidence' / directory).rglob('*')):
+                if file.is_file():
+                    archive.write(file, f'native-{directory}/{file.relative_to(ROOT / "evidence" / directory)}')
         archive.write(ROOT / 'README.md', 'README.md')
     print(kit)
 

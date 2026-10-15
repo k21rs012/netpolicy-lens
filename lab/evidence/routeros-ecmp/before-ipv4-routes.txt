@@ -1,0 +1,21 @@
+ /ip route print detail without-paging
+Flags: D - DYNAMIC; X - DISABLED, I - INACTIVE, A - ACTIVE;
+c - CONNECT, s - STATIC, r - RIP, b - BGP, o - OSPF, i - IS-IS, d - DHCP, v - VPN, m - MODEM, y - BGP-MPLS-VPN;
+H - HW-OFFLOADED; + - ECMP
+   DAc   dst-address=10.44.1.0/24 routing-table=main gateway=ether1
+         immediate-gw=ether1 distance=0 scope=10 target-scope=5
+         local-address=10.44.1.1%ether1
+
+ 0  As + dst-address=10.44.9.0/24 routing-table=main gateway=192.0.2.2
+         immediate-gw=192.0.2.2%ether2 distance=1 scope=30 target-scope=10
+
+ 1  As + dst-address=10.44.9.0/24 routing-table=main gateway=192.0.2.6
+         immediate-gw=192.0.2.6%ether3 distance=1 scope=30 target-scope=10
+
+   DAc   dst-address=192.0.2.0/30 routing-table=main gateway=ether2
+         immediate-gw=ether2 distance=0 scope=10 target-scope=5
+         local-address=192.0.2.1%ether2
+
+   DAc   dst-address=192.0.2.4/30 routing-table=main gateway=ether3
+         immediate-gw=ether3 distance=0 scope=10 target-scope=5
+         local-address=192.0.2.5%ether3

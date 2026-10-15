@@ -21,9 +21,9 @@ def checked(response):
     return response.json()
 
 
-def validate_scenario(client, directory: Path):
+def validate_scenario(client, directory: Path, *, snapshot_ids=None):
     contract = json.loads((directory / 'expected.json').read_text())
-    saved = {}
+    saved = {} if snapshot_ids is None else snapshot_ids
     outcomes = []
     for version in ('before', 'after'):
         files = sorted((directory / version).iterdir())
@@ -112,10 +112,74 @@ def validate_native(client, directory: Path):
     return {**result, 'native_version': native['version'], 'native_checks': len(observations)}
 
 
+def validate_native_ecmp(client, directory: Path):
+    """Reimport real exports and compare every observed branch to static analysis."""
+    native = json.loads((directory / 'native.json').read_text())
+    assert native['status'] == 'passed'
+    files = {f'{stage}/chr{node}.rsc' for stage in ('before', 'after') for node in range(4)}
+    for key, root in (('export_sha256', directory), ('fixture_sha256', SCENARIOS / 'routeros-ecmp')):
+        assert set(native[key]) == files
+        for name, digest in native[key].items():
+            assert hashlib.sha256((root / name).read_bytes()).hexdigest() == digest, name
+    checks = native['checks']
+    expected_keys = {(stage, family, port) for stage in ('before', 'after') for family in (4, 6) for port in (22, 443)}
+    assert len(checks) == 8
+    assert {(c['stage'], c['family'], c['port']) for c in checks} == expected_keys
+    snapshots = {}
+    with tempfile.TemporaryDirectory(prefix='netpolicy-ecmp-export-') as folder:
+        scenario = Path(folder) / 'routeros-ecmp-export'
+        scenario.mkdir()
+        shutil.copyfile(SCENARIOS / 'routeros-ecmp/expected.json', scenario / 'expected.json')
+        for stage in ('before', 'after'):
+            shutil.copytree(directory / stage, scenario / stage)
+        result = validate_scenario(client, scenario, snapshot_ids=snapshots)
+    count = 0
+    for check in checks:
+        stage, family, port = check['stage'], check['family'], check['port']
+        expected = 'DENY' if port == 22 else ('ALLOW' if stage == 'before' else 'PARTIAL')
+        assert check['result'] == expected
+        destination = '10.44.9.20' if family == 4 else '2001:db8:44:9::20'
+        assert check['destination'] == destination
+        flows = check['flows']
+        assert len(flows) == 32
+        sources = {f'10.44.1.{i}' if family == 4 else f'2001:db8:44:1::{i:x}' for i in range(10, 42)}
+        assert {f['source'] for f in flows} == sources
+        if port == 443:
+            assert {b for f in flows for b in f['branches']} == {1, 2}
+        denied = 0
+        for flow in flows:
+            branches = flow['branches']
+            if port == 22:
+                assert branches == []
+            else:
+                assert branches in ([1], [2])
+            allowed = port == 443 and (stage == 'before' or branches == [1])
+            for field in ('server_syn', 'client_synack', 'handshake'):
+                assert flow[field] is allowed, (stage, family, port, flow)
+            denied += not allowed
+            path = checked(client.get('/api/reachability', params={
+                'snapshot_id': snapshots[stage], 'src': 'chr0-ether1', 'dst': 'chr3-ether3',
+                'protocol': 'tcp', 'port': port, 'ip_version': family,
+                'source_ip': flow['source'], 'source_port': flow['source_port'],
+                'destination_ip': destination,
+            }))
+            assert path['result'] == expected, (check, path)
+            if branches:
+                matching = [p for p in path['paths'] if any(s['device'] == f'chr{branches[0]}' for s in p['steps'])]
+                assert len(matching) == 1
+                assert matching[0]['result'] == ('ALLOW' if allowed else 'DENY')
+            count += 1
+        assert check['drop_packets'] >= denied
+        if not denied:
+            assert check['drop_packets'] == 0
+    return {**result, 'native_versions': native['versions'], 'native_checks': len(checks), 'flow_checks': count}
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--report', type=Path)
     parser.add_argument('--native-results', type=Path, help='Directory containing CHR exports and native.json')
+    parser.add_argument('--ecmp-native-results', type=Path, help='Directory containing four CHR exports and dual-stack ECMP observations')
     args = parser.parse_args()
     sys.path.insert(0, str(ROOT / 'backend'))
     with tempfile.TemporaryDirectory(prefix='netpolicy-acceptance-') as folder:
@@ -134,6 +198,9 @@ def main():
         if args.native_results:
             results.append(validate_native(client, args.native_results))
             print('routeros-export: passed (native packet results agree)', flush=True)
+        if args.ecmp_native_results:
+            results.append(validate_native_ecmp(client, args.ecmp_native_results))
+            print('routeros-ecmp-export: passed (256 native flows agree)', flush=True)
         if args.report:
             args.report.parent.mkdir(parents=True, exist_ok=True)
             args.report.write_text(json.dumps(results, ensure_ascii=False, indent=2) + '\n')

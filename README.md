@@ -177,7 +177,7 @@ DNAT後の機器自身宛てはinputで評価します。機器発通信はprero
 | AlliedWare Plus | Interface、VLAN/IP interface、software/hardware ACL、VLAN hardware filter、static route |
 | VyOS | set・1.4.x階層形式、Interface/VIF、Zone/local、Firewall chain・Group・state、static/ECMP/terminal route、NAT |
 | ExtremeXOS / VOSS | VLAN/SVI、IPv4 address、static route、基本ACL |
-| MikroTik RouterOS | VLAN/Interface、Address List、Firewall Filter、static route、source/destination NAT |
+| MikroTik RouterOS | VLAN/Interface、IPv4/IPv6 Address List・Firewall Filter・static/ECMP route、IPv4 source/destination NAT |
 
 ## 保存・セキュリティ
 
@@ -211,7 +211,7 @@ UIは [http://localhost:5173](http://localhost:5173)、API仕様は [http://loca
 
 ### 実configがない場合の検証ラボ
 
-[検証ラボ](lab/README.md) に5ベンダー・7構成の合成config、変更前後の期待値、Import用ZIP生成、API・ブラウザの自動検証を用意しています。RouterOS CHRでは実際のTCP通信・DNATとexport再取り込みを照合しました。Matrix・DiffでもIP familyを選択し、dual-stack構成を検証できます。確認範囲と未対応事項も明記しています。採取済みexportは通常CIでも回帰検証します。
+[検証ラボ](lab/README.md) に5ベンダー・8構成の合成config、変更前後の期待値、Import用ZIP生成、API・ブラウザの自動検証を用意しています。RouterOS CHRでは実際のTCP通信・DNATに加え、4台構成でIPv4／IPv6のECMP通信256接続とexport再取り込みを照合しました。両経路許可と片経路拒否の判定を確認しています。Matrix・DiffでもIP familyを選択し、dual-stack構成を検証できます。確認範囲と未対応事項も明記しています。採取済みexportは通常CIでも回帰検証します。
 
 ### テスト
 
@@ -240,7 +240,7 @@ NETPOLICY_TEST_PYTHON=../.venv/bin/python npm run test:integration
 
 上のPython指定はBackendディレクトリから解決されます。仮想環境を有効化済みなら `npm run test:integration` のみでも実行できます。統合テストはポート18000 / 15173と一時SQLiteを使い、既存サーバーを再利用しません。Import、再読込、Matrix、Path、再Import、Diff、JSON Export、Snapshot切り替え・名前変更・削除・バックアップ・復元をAPIのモックなしで確認します。
 
-GitHub ActionsではBackendテスト、Frontendビルド・画面E2E・実API統合テスト、Compose起動後のnginx経由ImportとBackend再起動後の保存確認を実行します。`scripts/container_smoke.py` は合成Snapshotを作るため、検証専用環境だけで使用してください。基盤の検証は [2026-10-03の記録](docs/verification-2026-10-03.md)、合成configとネイティブRouterOSの検証は [2026-10-05の記録](docs/verification-2026-10-05.md) にまとめています。
+GitHub ActionsではBackendテスト、Frontendビルド・画面E2E・実API統合テスト、Compose起動後のnginx経由ImportとBackend再起動後の保存確認を実行します。`scripts/container_smoke.py` は合成Snapshotを作るため、検証専用環境だけで使用してください。基盤の検証は [2026-10-03の記録](docs/verification-2026-10-03.md)、合成configとネイティブRouterOSの検証は [2026-10-05の記録](docs/verification-2026-10-05.md)、IPv6・ECMP実通信の検証は [2026-10-15の記録](docs/verification-2026-10-15.md) にまとめています。
 
 ## 通信条件付きSnapshot Diff
 
