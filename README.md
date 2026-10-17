@@ -131,6 +131,7 @@ connected/static routeの最長プレフィックス一致とmetricを使い、�
 
 | Network OS | 経路評価で対応する処理順 |
 |---|---|
+| Yamaha RTX | 受信NAT → 経路検索・入出力Filter → 送信NAT |
 | VyOS / RouterOS | DNAT → 経路検索 → forward Policy → SNAT |
 | Junos SRX | static/destination NAT → 経路検索 → Policy → reverse static/source NAT |
 | FortiOS | VIP DNAT → 経路検索 → Policy → Policy SNATまたはcentral SNAT |
@@ -143,7 +144,11 @@ FortiOSではIPv4の単一IP VIP、TCP/UDPの単一port転送、VIP group、単�
 
 FortiOSのVIP範囲・負荷分散・重複一致・未参照VIPのlocal処理、複数pool・pool範囲・port範囲変換、VIP逆方向SNATの優先順位、NGFW policy-basedモードはPARTIALにします。非VIP denyルールのmatch-vipが省略されるなど、VIPへの適用を確定できない場合もPARTIALです。FortiOS IPv6 NATは今回の対応対象外です。
 
-PAN-OS、Cisco IOS/ASA/FTD、YamahaのNAT処理順、単一ルールのtwice NAT、複数SRX rule-setの優先関係、条件付きstatic NAT逆変換、NAT64、poolごとの分岐、実セッションに基づく戻り通信は未対応です。**NAT設定を読み取れることと、その変換を経路上で実行評価できることは別です。** 処理順が未対応の機器でNATを含む経路はPARTIALになります。
+Yamaha RTXでは、Interfaceに適用された単一の `masquerade` descriptorについて、固定外側IPv4またはLANの `primary`、TCP/UDPの静的IPマスカレード（単一port・`外側port=内側port`）、逆方向の固定変換と動的送信元変換を扱います。PP・tunnelの選択番号をbindingと経路に保持し、IPv4/IPv6の同番号Filterを区別します。未適用descriptorは経路へ適用しません。外側アドレス省略時はIPCPとして扱い、LANのIPで代用しません。
+
+RTXのIPCP・MAP-E等の動的アドレス、アドレス/port範囲・リスト、複数descriptorの連続適用、`nat` / `nat-masquerade`、未対応オプションはPARTIALです。静的マスカレード非一致時のincoming動作・機器自身宛て処理もPARTIALを維持します。動的TCP/UDPマスカレードは変換後IPを表示しますが、送信元portは未確定です。旧Snapshotのモデルを更新するには元configを再Importしてください。新規Importの未対応条件には再Importを案内せず、解析できない理由を表示します。RTX1200実機での通信検証は未実施です。
+
+PAN-OS、Cisco IOS/ASA/FTDのNAT処理順、単一ルールのtwice NAT、複数SRX rule-setの優先関係、条件付きstatic NAT逆変換、NAT64、poolごとの分岐、実セッションに基づく戻り通信は未対応です。**NAT設定を読み取れることと、その変換を経路上で実行評価できることは別です。** 処理順が未対応の機器でNATを含む経路はPARTIALになります。
 
 ### VyOSの機器自身宛て・機器発通信
 
@@ -329,6 +334,8 @@ Parserを追加する場合は、`BaseConfigParser` を実装し、`parser_id`�
 - [FortiOS fixed port](https://docs.fortinet.com/document/fortigate/6.2.1/technical-note-fixed-port-on-firewall-policy/12/fd40732)、[Routing concepts](https://docs.fortinet.com/document/fortigate/7.2.10/administration-guide/139692/routing-concepts)
 - [Cisco administrative distance](https://www.cisco.com/c/en/us/support/docs/ip/border-gateway-protocol-bgp/15986-admin-distance.html)、[PAN-OS NAT Policy](https://docs.paloaltonetworks.com/ngfw/networking/nat/nat-policy-rules)
 - [AlliedWare Plus x540L 5.5.5 ハードウェアパケットフィルター](https://www.allied-telesis.co.jp/support/list/awp/rel/5.5.5-2.1/613-003277_L/docs/overview-30.html)
+
+- [Yamaha NAT descriptor仕様](https://www.rtpro.yamaha.co.jp/RT/docs/nat-descriptor/command.html)、[NATとFilterの適用位置](https://www.rtpro.yamaha.co.jp/RT/FAQ/IP-Filter/apply-filter-to-interface.html)
 
 ## ライセンス
 

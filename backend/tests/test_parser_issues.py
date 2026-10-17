@@ -13,7 +13,7 @@ access-list 101 remark not-a-rule
     assert all(item.reason.startswith("unsupported") for item in config.unsupported)
 
 
-def test_yamaha_reports_unparsed_filter_and_nat_lines():
+def test_yamaha_reports_unparsed_filter_but_recognizes_nat_outer_address():
     raw = """hostname rtx
 ip lan1 address 192.0.2.1/24
 ip filter 100 pass-log 192.0.2.0/24 * * * *
@@ -21,7 +21,7 @@ nat descriptor address outer 1 203.0.113.1
 """
     config, _ = ParserRegistry.parse(raw, "rtx.conf")
 
-    assert {item.line for item in config.unsupported} == {3, 4}
+    assert {item.line for item in config.unsupported} == {3}
 
 
 def test_junos_separates_unresolved_references_from_unsupported_statements():

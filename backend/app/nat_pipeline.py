@@ -13,6 +13,7 @@ from .reachability_models import NatEffect, Packet
 
 
 ORDERS = {
+    "rtx": "destination NAT → ingress/egress filter → source NAT",
     "vyos": "destination NAT → routing → policy → source NAT",
     "routeros": "dstnat → routing → forward → srcnat",
     "srx": "static/destination NAT → routing → policy → reverse static/source NAT",
@@ -137,7 +138,8 @@ def _translate(config: CanonicalConfig, value: str, original: str, scope: tuple[
 def apply_nat_stage(config: CanonicalConfig, packet: Packet, ingress: Segment,
                     egress: Segment | None, stage: str, policy_id: str | None = None,
                     *, original_destination: tuple[str, ...] = ()) -> NatStage:
-    legacy = any(r.trace and r.semantics_version < 1 for r in config.nat if not r.disabled)
+    legacy = any(r.semantics_version < 1 and (r.trace or config.device.network_os == "rtx")
+                 for r in config.nat if not r.disabled)
     if stage == "destination" and (config.device.network_os not in ORDERS or legacy):
         active = [r for r in config.nat if not r.disabled]
         if active:
@@ -145,7 +147,7 @@ def apply_nat_stage(config: CanonicalConfig, packet: Packet, ingress: Segment,
             effect = NatEffect(name=rule.name, type=rule.type, stage=stage_of(rule),
                 translated_src=rule.translated_src, translated_dst=rule.translated_dst,
                 translated_port=rule.translated_port, before=packet, trace=rule.trace,
-                confidence="PARTIAL", note="旧NATモデルです。configを再取り込みしてください" if legacy else "このNetwork OSのNAT処理順は未対応です")
+                confidence="PARTIAL", note="このNetwork OSのNAT処理順は未対応です" if config.device.network_os not in ORDERS else "旧NATモデルです。configを再取り込みしてください")
             return NatStage(packet, [effect], blocked=True)
     rules = [r for r in config.nat if stage_of(r) == stage]
     if config.device.network_os == "srx" and stage == "source":
@@ -198,6 +200,8 @@ def apply_nat_stage(config: CanonicalConfig, packet: Packet, ingress: Segment,
                 raise ValueError("NAT条件が部分一致または未解決です: " + "; ".join(rule.unsupported_matches))
             if config.device.network_os not in ORDERS:
                 raise ValueError("このNetwork OSのNAT処理順は未対応です")
+            if config.device.network_os == "rtx" and rule.dynamic_port and packet.protocol not in {"tcp", "udp"}:
+                raise ValueError("RTXの動的IPマスカレードはTCP/UDP以外の変換に未対応です")
             if packet.state != "new":
                 raise ValueError("既存セッションのNAT対応表は未取得です")
             if rule.type == "exclude":

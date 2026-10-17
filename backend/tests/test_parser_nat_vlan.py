@@ -26,6 +26,7 @@ vlan lan1/1 802.1q vid=100 name=SERVER
 ip lan1/1 address 192.168.100.1/24
 ip lan2 address 203.0.113.2/29
 nat descriptor type 1 masquerade
+nat descriptor address outer 1 primary
 ip lan2 nat descriptor 1
 nat descriptor masquerade static 1 10 192.168.100.10 tcp 443
 """
@@ -35,10 +36,11 @@ nat descriptor masquerade static 1 10 192.168.100.10 tcp 443
     assert config.vlans[0].gateway == "192.168.100.1"
     vlan_iface = next(item for item in config.interfaces if item.name == "lan1/1")
     assert vlan_iface.vlan_id == 100
-    assert len(config.nat) == 2
-    assert config.nat[0].translated_src == "interface:lan2"
-    assert config.nat[1].translated_dst == "192.168.100.10"
-    assert config.nat[1].original_port == 443
+    assert len(config.nat) == 4
+    assert config.nat[0].translated_dst == "192.168.100.10"
+    assert config.nat[0].original_port == 443
+    assert config.nat[-1].translated_src == "203.0.113.2"
+    assert all(rule.semantics_version == 1 for rule in config.nat)
 
 
 def test_junos_vlan_and_source_nat_pool():
