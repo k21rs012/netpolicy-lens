@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ipaddress
 import re
+from collections import Counter
 
 from ..models import CanonicalConfig, Confidence, Device, Interface, NATRule, ParserCapabilities, ParserWarning, Policy, Route, Segment, VLAN
 from .base import BaseConfigParser
@@ -57,6 +58,7 @@ class CiscoBaseParser(BaseConfigParser):
         current_acl: str | None = None
         current_acl_standard = False
         current_acl_family = 4
+        dhcp_interfaces: set[str] = set()
         acl_seq = 0
         for number, raw in enumerate(self.lines, 1):
             line = raw.strip()
@@ -84,6 +86,11 @@ class CiscoBaseParser(BaseConfigParser):
             if current_if:
                 if match := re.match(r"description\s+(.+)", line): current_if.description = match.group(1)
                 elif match := re.match(r"ip address\s+(\S+)(?:\s+(\S+))?", line):
+                    if match.group(1) == "dhcp":
+                        dhcp_interfaces.add(current_if.name)
+                        warnings.append(ParserWarning(device=device.id, line=number, config=line,
+                            reason="DHCPで取得するIPv4アドレスはconfigから未確定です", parser=self.parser_id))
+                        continue
                     try:
                         address = match.group(1) if "/" in match.group(1) else f"{match.group(1)}/{mask_to_prefix(match.group(2) or '')}"
                         current_if.addresses.append(address)
@@ -144,9 +151,27 @@ class CiscoBaseParser(BaseConfigParser):
                 nat_rules.append(NATRule(device=device.id, name=f"overload-{match.group(1)}", type="source",
                     original_src=match.group(1), translated_src=f"interface:{match.group(2)}", trace=self.trace(number, raw)))
                 continue
+            if not current_acl and re.match(r"(?:\d+\s+)?(?:permit|deny)\s+", line):
+                unsupported.append(ParserWarning(device=device.id, line=number, config=line,
+                    reason="ACL名のないルールです。所属ACLを確認してください", parser=self.parser_id))
             if line.startswith(("ip nat ", "ipv6 access-list ", "access-list ")):
                 unsupported.append(ParserWarning(device=device.id, line=number, config=line,
                     reason="unsupported security statement", parser=self.parser_id))
+
+        counts = Counter((p.name, p.ip_version, p.sequence) for p in policies)
+        ambiguous = {(p.name, p.ip_version) for p in policies if counts[p.name, p.ip_version, p.sequence] > 1}
+        id_counts = Counter(p.id for p in policies)
+        for policy in policies:
+            if id_counts[policy.id] > 1:
+                policy.id += f":line-{policy.trace.line_start}"
+            if (policy.name, policy.ip_version) in ambiguous:
+                policy.confidence = Confidence.PARTIAL
+                policy.order = policy.trace.line_start
+                policy.unsupported_matches.append("ACL番号が重複し、適用順序を確定できません")
+                if counts[policy.name, policy.ip_version, policy.sequence] > 1:
+                    warnings.append(ParserWarning(device=device.id, line=policy.trace.line_start,
+                        config=policy.trace.raw_config, reason=f"ACL {policy.name} の番号 {policy.sequence} が重複しています。適用順序は未確定です",
+                        parser=self.parser_id))
 
         segments: list[Segment] = []
         for vlan in vlans:
@@ -161,9 +186,9 @@ class CiscoBaseParser(BaseConfigParser):
             for iface in interfaces:
                 if iface.vlan_id == vlan.id: iface.segment_id = seg_id
         for iface in interfaces:
-            if iface.addresses and not iface.segment_id:
+            if (iface.addresses or iface.name in dhcp_interfaces) and not iface.segment_id:
                 iface.segment_id = f"{device.id}-{slug(iface.name)}"
-                segments.append(Segment(id=iface.segment_id, name=iface.description or iface.name, type="interface", device=device.id, networks=interface_networks(iface.addresses), vrf=iface.vrf))
+                segments.append(Segment(id=iface.segment_id, name=(iface.description or iface.name) + (" · DHCP / IP未確定" if iface.name in dhcp_interfaces and not iface.addresses else ""), type="interface", device=device.id, networks=interface_networks(iface.addresses), vrf=iface.vrf))
         bindings = [(acl, iface.name, direction, iface.segment_id) for iface in interfaces for direction, names in (("in", iface.acl_in), ("out", iface.acl_out)) for acl in names]
         bound_policies: list[Policy] = []
         for policy in policies:

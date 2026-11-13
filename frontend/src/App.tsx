@@ -1,3 +1,4 @@
+import { PolicyRules } from "./components/PolicyRules";
 import { useEffect, useMemo, useState } from "react";
 import {
   Activity,
@@ -243,6 +244,9 @@ export default function App() {
               <Empty load={loadSample} />
             )}
           </>
+        )}
+        {(page === "matrix" || page === "topology") && !snapshotLoading && !loading && !error && (
+          <PolicyRules key={`${revision}:${snapshotId}:${page}`} items={policies} />
         )}
         {page === "topology" && !snapshotLoading && <TopologyView key={`${revision}:${snapshotId}`} snapshotId={snapshotId} />}
         {page === "diff" && <SnapshotDiff key={`${revision}:${snapshots[0]?.id}`} snapshots={snapshots} />}{" "}

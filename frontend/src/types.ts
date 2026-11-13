@@ -85,6 +85,15 @@ export interface DeviceDetail {
   unsupported: ParserWarning[];
 }
 export interface Policy {
+  direction?: string;
+  confidence?: string;
+  enabled?: boolean;
+  ip_version?: 4 | 6 | null;
+  src_ports?: string[];
+  src_negate?: boolean;
+  dst_negate?: boolean;
+  states?: string[];
+  unsupported_matches?: string[];
   id: string;
   device: string;
   name: string;

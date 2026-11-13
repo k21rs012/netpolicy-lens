@@ -63,6 +63,10 @@ docker compose down
 
 Matrix・DiffのIP familyは「自動」（APIでは省略）・IPv4・IPv6を選択できます。自動で両familyが候補になる場合はUNKNOWNを維持します。選択familyのアドレスがないSegmentもUNKNOWNです。Protocol未指定時の経路評価はTCP・UDP・SCTPに限定され、ICMPは別途指定します。IPv4には `icmp`、IPv6には `icmpv6` を指定してください。ページ切り替え・検索・キャッシュにもfamily条件を引き継ぎます。
 
+MatrixとTopology / Pathには「設定上のACL・Policyを確認」を用意しています。開くとpermitを初期表示し、deny/reject・全ルールへの切り替え、機器・文字検索、送信元/宛先any、port・状態条件、適用Interfaceと方向、元の設定行を確認できます。経路解析の入力条件とは独立した設定一覧で、permitの記載だけで到達可否は断定しません。適用先不明の定義はその旨を表示します。
+
+CiscoのDHCP InterfaceはIPを推測せず「IP未確定」のSegmentとして残します。ACL番号の重複は全行を保持して警告し、当該ACLの評価を未確定として扱います。ACL名のないpermit/deny断片は別のACLへ推測で追加せず警告します。これらのParser修正を既存Snapshotに適用するには元configの再Importが必要です。
+
 ### 3. Topology / Pathで特定通信を調べる
 
 Source / DestinationのSegmentを選び、IP family、Protocol、Portなどを指定して **経路を解析** を実行します。
