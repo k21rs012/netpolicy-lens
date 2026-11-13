@@ -79,6 +79,10 @@ Source / DestinationのSegmentを選び、IP family、Protocol、Portなどを�
 
 Topologyの機器間リンクは、config内のサブネット重複から推定した `INFERRED` 接続です。物理配線を表すものではありません。
 
+Source IPは、Sourceで選んだInterfaceへ到着する通信の送信元として指定できます。別ルーター配下など、取り込んだSegmentに含まれないIPv4/IPv6アドレスも入力できます。入口まで到達したという仮定であり、未登録ルーターの経路や戻り通信を確認したことにはなりません。「機器自身」をSourceにする場合とDestination IPは従来どおり所属IPの検証を行います。
+
+Cisco IOS / IOS-XEでは、NAT前の受信ACLを独立評価した「入口ACLのみの判定」と、経路全体の判定を併記します。ルール順・明示deny・暗黙deny・未対応条件を保持し、NAT/VTY用の未適用定義や送信方向ACLは混ぜません。経路・DHCPアドレスが未確定でも入口ACLは確認できます。番号重複など適用順不明の場合はPARTIALです。APIでは `GET /api/reachability?source_mode=ingress` を指定し、省略時は従来のSegment内検証を維持します。
+
 ### その他の画面
 
 | 画面・操作 | 内容 |
@@ -340,6 +344,8 @@ Parserを追加する場合は、`BaseConfigParser` を実装し、`parser_id`�
 - [AlliedWare Plus x540L 5.5.5 ハードウェアパケットフィルター](https://www.allied-telesis.co.jp/support/list/awp/rel/5.5.5-2.1/613-003277_L/docs/overview-30.html)
 
 - [Yamaha NAT descriptor仕様](https://www.rtpro.yamaha.co.jp/RT/docs/nat-descriptor/command.html)、[NATとFilterの適用位置](https://www.rtpro.yamaha.co.jp/RT/FAQ/IP-Filter/apply-filter-to-interface.html)
+
+- [Cisco NAT処理順（受信ACLはNAT前）](https://www.cisco.com/c/en/us/support/docs/ip/network-address-translation-nat/6209-5.html)
 
 ## ライセンス
 

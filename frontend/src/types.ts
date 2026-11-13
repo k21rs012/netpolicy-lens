@@ -259,6 +259,8 @@ export interface ReachabilityPath {
   route_reason?: string | null;
 }
 export interface ReachabilityData {
+  source_mode?: "segment" | "ingress";
+  ingress_acl?: ReachabilityStep | null;
   paths?: ReachabilityPath[];
   paths_complete?: boolean;
   flow?: FlowState | null;

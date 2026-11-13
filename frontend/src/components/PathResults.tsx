@@ -19,6 +19,14 @@ export function PathResults({ result, pathIndex, onSelectPath, nodeById }: Props
   const selectedPath = result.paths?.[pathIndex] ?? result;
   return (
     <div className="path-result">
+      {result.source_mode === "ingress" && <p className="path-summary">Sourceを入口とし、指定した送信元から通信が到着したと仮定しています。入口までの経路・送信元の実在・戻り通信は未確認です。</p>}
+      {result.ingress_acl && <section className="ingress-acl-result" aria-label="入口ACLの判定">
+        <div><strong>入口ACLのみの判定（NAT前）</strong><Status value={result.ingress_acl.result} /></div>
+        <p>{result.ingress_acl.reason}</p>
+        <small>受信ACLのルール順と条件を評価しています。下の経路全体の判定とは異なり、NAT・出口側・後続機器の許可を保証しません。</small>
+        {result.ingress_acl.trace && <details><summary>一致した設定行</summary><pre>{result.ingress_acl.trace.raw_config}</pre><small>{result.ingress_acl.trace.source_file}:{result.ingress_acl.trace.line_start}</small></details>}
+      </section>}
+      {result.ingress_acl && <h3>経路全体の判定</h3>}
       <div className="path-verdict">
         <Status value={result.result} />
         <span>

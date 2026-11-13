@@ -19,7 +19,13 @@ def create_flow(
     state: str, source_port: int | None, ip_version: int | None,
     source_ip: str | None = None, destination_ip: str | None = None,
     icmp_type: int | None = None,
+    *, source_mode: str = "segment",
 ) -> FlowState:
+    if source_mode not in {"segment", "ingress"}:
+        raise FlowInputError("source_mode must be segment or ingress")
+    if source_mode == "ingress" and source.type == "local":
+        raise FlowInputError("機器自身をSourceにする場合はsegmentモードを指定してください")
+
     def networks(segment: Segment) -> list[IPNetwork]:
         values = []
         for raw in segment.networks:
@@ -48,7 +54,10 @@ def create_flow(
         if family is not None and family != address.version:
             raise FlowInputError("IP addresses and ip_version must use the same family")
         family = address.version
-        if not any(address.version == network.version and address in network for network in candidates):
+        if label == "source_ip" and source_mode == "ingress":
+            if candidates and not any(address.version == network.version for network in candidates):
+                raise FlowInputError("Source IPのIP familyが入口Interfaceの設定と一致しません")
+        elif not any(address.version == network.version and address in network for network in candidates):
             raise FlowInputError(f"{label} must belong to the selected segment")
         addresses.append(address)
     if family is None:

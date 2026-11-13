@@ -115,6 +115,8 @@ class PathResult(BaseModel):
 
 
 class ReachabilityResult(BaseModel):
+    source_mode: Literal["segment", "ingress"] = "segment"
+    ingress_acl: HopResult | None = None
     paths: list[PathResult] = Field(default_factory=list)
     paths_complete: bool = True
     source: str

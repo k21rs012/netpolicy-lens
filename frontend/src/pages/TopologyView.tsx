@@ -41,6 +41,7 @@ export function TopologyView({ snapshotId = "" }: { snapshotId?: string }) {
     if (!src || !dst) return;
     setBusy(true);
     setError("");
+    setResult(null);
     try {
       setPathIndex(0);
       setResult(
@@ -48,6 +49,7 @@ export function TopologyView({ snapshotId = "" }: { snapshotId?: string }) {
           src, dst, protocol, protocol === "icmp" ? "" : port,
           protocol === "icmp" ? "" : sourcePort, ipVersion, state, assumeSession,
           sourceIp, destinationIp, protocol === "icmp" ? icmpType : "", snapshotId,
+          data?.nodes.find(n => n.entity_id === src && n.type === "segment")?.segment_type === "local" ? "segment" : "ingress",
         ),
       );
     } catch (e) {
@@ -224,7 +226,7 @@ export function TopologyView({ snapshotId = "" }: { snapshotId?: string }) {
           <label className="path-endpoint">
             Source IP
             <input aria-label="Source IP" aria-describedby="source-ip-hint" value={sourceIp} onChange={(e) => setSourceIp(e.target.value)} placeholder="省略時はSegment範囲" />
-            <small className="path-field-hint" id="source-ip-hint">省略するとSegment全体を評価</small>
+            <small className="path-field-hint" id="source-ip-hint">別ルーター配下のIPも指定できます。Sourceを通信の入口として評価します。省略時はSegment範囲です。</small>
           </label>
           <label className="path-endpoint">
             Destination IP

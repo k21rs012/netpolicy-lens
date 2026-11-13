@@ -41,3 +41,38 @@ for (const width of [390, 1280]) test(`ACL設定をMatrixとPathで確認 ${widt
     await page.screenshot({ path: `/tmp/acl-${width}-${path ? 'path' : 'matrix'}.png`, fullPage: true });
   }
 });
+
+for (const width of [390, 1280]) test(`未登録の送信元IPで入口ACLを判定 ${width}`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 });
+  const raw = config.replace(' 10 permit ip', ' 10 deny tcp host 198.51.100.9 any eq 443\n 20 permit ip').replace(' 10 deny tcp any any eq 22 log',' 30 deny ip any any log') + '\nip nat inside source list NAT interface GigabitEthernet0/0 overload\n';
+  const response = await page.request.post('/api/configs/import', { multipart: {
+    files: { name: 'entry.conf', mimeType: 'text/plain', buffer: Buffer.from(raw) }, snapshot_name: 'Remote source',
+  } });
+  expect(response.ok()).toBe(true);
+  await page.goto('/');
+  await page.getByLabel('解析対象Snapshot').selectOption((await response.json()).snapshot_id);
+  if (width < 700) await page.getByRole('button', { name: 'メニューを開く' }).click();
+  await page.getByRole('button', { name: 'Topology / Path' }).click();
+  if (width < 700) await page.getByRole('button', { name: 'メニューを畳む' }).click();
+  await page.getByLabel('Source', { exact: true }).selectOption('acl-lab-port-channel1-100');
+  await page.getByLabel('Destination', { exact: true }).selectOption('acl-lab-gigabitethernet0-0');
+  for (const [source, verdict] of [['198.51.100.10','許可'], ['198.51.100.9','拒否']]) {
+    await page.getByLabel('Source IP', { exact: true }).fill(source);
+    const reply = page.waitForResponse(r => r.url().includes('/api/reachability?'));
+    await page.getByRole('button', { name: '経路を解析' }).click();
+    expect((await reply).status()).toBe(200);
+    const acl = page.getByRole('region', { name: '入口ACLの判定' });
+    await expect(acl.locator('.status')).toHaveText(verdict);
+    await expect(page.locator('.path-verdict .status')).toHaveText('不明');
+    await acl.getByText('一致した設定行', { exact: true }).click();
+    await expect(acl.locator('pre')).toBeVisible();
+  }
+  if (width === 390) await page.getByRole('switch', { name: 'ダークモード' }).click();
+  await page.getByRole('region', { name: '入口ACLの判定' }).scrollIntoViewIfNeeded();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: `/tmp/remote-source-${width}.png` });
+  await page.getByLabel('Source IP', { exact: true }).fill('invalid');
+  await page.getByRole('button', { name: '経路を解析' }).click();
+  await expect(page.locator('.diff-note.error')).toBeVisible();
+  await expect(page.getByRole('region', { name: '入口ACLの判定' })).toHaveCount(0);
+});
