@@ -89,7 +89,7 @@ Cisco IOS / IOS-XEでは、NAT前の受信ACLを独立評価した「入口ACL�
 |---|---|
 | デバイス | Interface、VLAN、Zone、Route、Policy、NAT、Warning、Unsupportedの詳細 |
 | ポリシー | 共通モデルへ変換したルールの一覧と絞り込み |
-| Snapshot Diff | Protocol・Port指定による通信判定の差分と変更前後の根拠。Policy・Interface・VLAN・Zoneの差分。新規ALLOWを優先表示 |
+| Snapshot Diff | Protocol・Port指定による通信判定の差分と変更前後の根拠。Policy・Interface・VLAN・Zone・静的経路・NATの差分。新規ALLOWを優先表示 |
 | Parser Debug | 解析モデルと診断情報の確認、マスク済みCanonical JSONのExport |
 | 対応状況 | Parserごとの対応機能 |
 | ヘッダーのテーマ切替 | ライト／ダーク切替。初回はOS設定に追従し、手動選択はブラウザに保存 |

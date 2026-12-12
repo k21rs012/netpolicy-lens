@@ -5,6 +5,9 @@ from .models import Policy
 
 SERVICE_PORTS = {
     "http": 80,
+    "www": 80, "telnet": 23, "snmp": 161, "snmptrap": 162, "ntp": 123,
+    "bootps": 67, "bootpc": 68, "ftp": 21, "ftp-data": 20, "smtp": 25,
+    "tftp": 69, "bgp": 179, "syslog": 514, "pop3": 110, "imap": 143,
     "https": 443,
     "ssh": 22,
     "domain": 53,
@@ -44,7 +47,7 @@ def port_matches(values: list[str], port: int | None) -> bool:
     if port is None or any(value.lower() in ("any", "*") for value in values):
         return True
     for raw in values:
-        value = raw.lower().replace("eq ", "").strip()
+        value = raw.lower().removeprefix("eq ").strip()
         if value in SERVICE_PORTS and SERVICE_PORTS[value] == port:
             return True
         if value.isdigit() and int(value) == port:

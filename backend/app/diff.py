@@ -2,9 +2,11 @@ from __future__ import annotations
 
 from typing import Any, Callable
 import ipaddress
+from collections import defaultdict
+from itertools import zip_longest
 
 from .analyzer import build_matrix
-from .models import CanonicalConfig
+from .models import CanonicalConfig, NATRule, Route
 from .matrix_query import build_query_matrix
 
 
@@ -16,7 +18,7 @@ POLICY_FIELDS = (
     "jump_target", "default_jump_target", "unsupported_matches", "confidence",
     "destination_vips", "vip_only", "match_vip",
 )
-INTERFACE_FIELDS = ("description", "addresses", "vlan_id", "trunk_vlans", "zone", "segment_id", "acl_in", "acl_out")
+INTERFACE_FIELDS = ("vrf", "policy_route_map", "description", "addresses", "vlan_id", "trunk_vlans", "zone", "segment_id", "acl_in", "acl_out", "acl_by_family")
 VLAN_FIELDS = ("name", "subnets", "gateway")
 ZONE_FIELDS = ("interfaces", "segment_id")
 
@@ -34,17 +36,38 @@ def _object_diff(
     before_items: list[Any], after_items: list[Any], key: Callable[[Any], str],
     fields: tuple[str, ...], kind: str,
 ) -> list[dict[str, Any]]:
-    before_map = {key(item): item for item in before_items}; after_map = {key(item): item for item in after_items}
+    def group(items):
+        groups = defaultdict(list)
+        for item in items:
+            groups[key(item)].append(item)
+        return groups
+
+    before_map, after_map = group(before_items), group(after_items)
     result: list[dict[str, Any]] = []
-    for item_key in sorted(before_map.keys() - after_map.keys()):
-        result.append({"change": "REMOVED", "kind": kind, "key": item_key, "before": before_map[item_key].model_dump(), "after": None, "fields": []})
-    for item_key in sorted(after_map.keys() - before_map.keys()):
-        result.append({"change": "ADDED", "kind": kind, "key": item_key, "before": None, "after": after_map[item_key].model_dump(), "fields": []})
-    for item_key in sorted(before_map.keys() & after_map.keys()):
-        changes = _field_changes(before_map[item_key], after_map[item_key], fields)
-        if changes:
-            result.append({"change": "CHANGED", "kind": kind, "key": item_key,
-                "before": before_map[item_key].model_dump(), "after": after_map[item_key].model_dump(), "fields": changes})
+    for item_key in sorted(before_map.keys() | after_map.keys()):
+        old, new = before_map[item_key], after_map[item_key]
+        multiple = max(len(old), len(new)) > 1
+        if multiple:
+            # Match unchanged siblings first, independent of ECMP listing order.
+            unmatched = []
+            for item in old:
+                for index, candidate in enumerate(new):
+                    if not _field_changes(item, candidate, fields):
+                        new.pop(index)
+                        break
+                else:
+                    unmatched.append(item)
+            old = unmatched
+        for index, (left, right) in enumerate(zip_longest(old, new), 1):
+            changes = _field_changes(left, right, fields) if left and right else []
+            if left and right and not changes:
+                continue
+            result.append({
+                "change": "CHANGED" if left and right else "ADDED" if right else "REMOVED",
+                "kind": kind, "key": f"{item_key} #{index}" if multiple else item_key,
+                "before": left.model_dump() if left else None,
+                "after": right.model_dump() if right else None, "fields": changes,
+            })
     return result
 
 
@@ -111,7 +134,23 @@ def compare_snapshots(before: list[CanonicalConfig], after: list[CanonicalConfig
         [x for c in before for x in c.zones], [x for c in after for x in c.zones],
         lambda x: f"{x.device}:{x.name}", ZONE_FIELDS, "zone",
     )
-    network = interfaces + vlans + zones
+    routes = _object_diff(
+        [x for c in before for x in c.routes], [x for c in after for x in c.routes],
+        lambda x: f"{x.device}:{x.vrf or 'default'}:{x.destination}",
+        tuple(k for k in Route.model_fields if k not in {"device", "trace"}), "route",
+    )
+    def nat_key(rule: NATRule) -> str:
+        # Cisco static names contain the source line number, not a configured ID.
+        name = rule.name
+        if rule.trace and rule.trace.raw_config.strip().startswith("ip nat inside source static "):
+            name = "static"
+        return f"{rule.device}:{name}"
+
+    nat = _object_diff(
+        [x for c in before for x in c.nat], [x for c in after for x in c.nat],
+        nat_key, tuple(k for k in NATRule.model_fields if k not in {"device", "trace", "name"}), "nat",
+    )
+    network = interfaces + vlans + zones + routes + nat
     return {
         "evaluation": "path" if conditioned else "policy_summary",
         "protocol": protocol, "port": port, "ip_version": ip_version,

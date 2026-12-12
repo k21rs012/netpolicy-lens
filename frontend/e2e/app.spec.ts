@@ -140,19 +140,45 @@ test("Path traceで特定IPを送信し各hopの通信範囲を表示する", as
   expect(url.searchParams.has("port")).toBe(false);
   await expect(page.getByText("通信範囲: 10.0.1.10/32 → 10.0.9.20/32")).toBeVisible();
   await expect(page.getByText("評価アドレス: 10.0.1.10/32 → 10.0.9.20/32")).toBeVisible();
+  await page.getByLabel("Source IP", { exact: true }).fill("10.0.1.11");
+  await expect(page.getByText(/評価アドレス:/)).toHaveCount(0);
 });
 
-for (const icmpType of ["0", "8"]) {
+test("解析中に条件を変更したら前の応答を破棄する", async ({ page }) => {
+  await page.getByRole("button", { name: "Topology / Path" }).click();
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/reachability?**", async route => {
+    await pending;
+    await route.fulfill({ status: 400, body: "stale-path-error" });
+  });
+  const request = page.waitForRequest(item => item.url().includes("/api/reachability"));
+  const button = page.getByRole("button", { name: "経路を解析" });
+  await button.click();
+  const previous = await request;
+  await page.getByLabel("Port", { exact: true }).fill("80");
+  await expect(button).toBeEnabled();
+  release();
+  await (await previous.response())?.finished();
+  await expect(page.getByText(/stale-path-error/)).toHaveCount(0);
+});
+
+for (const icmpType of ["0", "8", "128"]) {
   test(`Path traceでICMP type ${icmpType}を指定できる`, async ({ page }) => {
     await page.getByRole("button", { name: "Topology / Path" }).click();
     await page.getByLabel("Protocol").selectOption("icmp");
-    await page.getByLabel("ICMP type", { exact: true }).fill(icmpType);
+    if (icmpType === "128") {
+      await page.getByLabel("IP family").selectOption("6");
+      await expect(page.getByLabel("ICMP type", { exact: true })).toHaveValue("128");
+    } else {
+      await page.getByLabel("ICMP type", { exact: true }).fill(icmpType);
+    }
     await expect(page.getByLabel("Source port")).toBeDisabled();
     await expect(page.getByLabel("Port", { exact: true })).toBeDisabled();
     const request = page.waitForRequest(item => item.url().includes("/api/reachability"));
     await page.getByRole("button", { name: "経路を解析" }).click();
     const url = new URL((await request).url());
-    expect(url.searchParams.get("protocol")).toBe("icmp");
+    expect(url.searchParams.get("protocol")).toBe(icmpType === "128" ? "icmpv6" : "icmp");
     expect(url.searchParams.get("icmp_type")).toBe(icmpType);
     expect(url.searchParams.has("port")).toBe(false);
     expect(url.searchParams.has("source_port")).toBe(false);

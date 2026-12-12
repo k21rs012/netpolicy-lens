@@ -76,3 +76,40 @@ for (const width of [390, 1280]) test(`未登録の送信元IPで入口ACLを判
   await expect(page.locator('.diff-note.error')).toBeVisible();
   await expect(page.getByRole('region', { name: '入口ACLの判定' })).toHaveCount(0);
 });
+
+test('同名ACLのIPv6 ICMP判定と条件変更後の表示', async ({ page }) => {
+  const raw = `version 17.15
+hostname dual
+interface GigabitEthernet1
+ ip address 192.0.2.1 255.255.255.0
+ ipv6 address 2001:db8:1::1/64
+ ip access-group LAN in
+ ipv6 traffic-filter LAN in
+interface GigabitEthernet2
+ ip address 198.51.100.1 255.255.255.0
+ ipv6 address 2001:db8:2::1/64
+ip access-list extended LAN
+ 10 deny ip any any
+ipv6 access-list LAN
+ 10 permit icmp any any
+ 20 deny ipv6 any any
+`;
+  const imported = await page.request.post('/api/configs/import', { multipart: {
+    files: { name: 'dual.conf', mimeType: 'text/plain', buffer: Buffer.from(raw) }, snapshot_name: 'Dual ACL',
+  } });
+  expect(imported.ok()).toBe(true);
+  await page.goto('/');
+  await page.getByLabel('解析対象Snapshot').selectOption((await imported.json()).snapshot_id);
+  await page.getByRole('button', { name: 'Topology / Path' }).click();
+  await page.getByLabel('Source', { exact: true }).selectOption('dual-gigabitethernet1');
+  await page.getByLabel('Destination', { exact: true }).selectOption('dual-gigabitethernet2');
+  await page.getByRole('combobox', { name: 'Protocol', exact: true }).selectOption('icmp');
+  await page.getByLabel('IP family').selectOption('6');
+  const verdict = page.locator('.path-verdict .status');
+  await page.getByRole('button', { name: '経路を解析' }).click();
+  await expect(verdict).toHaveText('許可');
+  await page.getByLabel('IP family').selectOption('4');
+  await expect(verdict).toHaveCount(0);
+  await page.getByRole('button', { name: '経路を解析' }).click();
+  await expect(verdict).toHaveText('拒否');
+});

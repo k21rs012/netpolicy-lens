@@ -43,6 +43,7 @@ class Interface(BaseModel):
     segment_id: str | None = None
     acl_in: list[str] = Field(default_factory=list)
     acl_out: list[str] = Field(default_factory=list)
+    acl_by_family: dict[int, dict[str, list[str]]] = Field(default_factory=dict)
     security_level: int | None = None
     vrf: str | None = None
     policy_route_map: str | None = None

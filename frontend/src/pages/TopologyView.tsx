@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle, ChevronDown, CircleHelp, LayoutGrid, Network,
   RefreshCw, Route, Server, Wifi,
@@ -37,25 +37,33 @@ export function TopologyView({ snapshotId = "" }: { snapshotId?: string }) {
       })
       .catch((e) => setError(String(e)));
   }, []);
+  const requestId = useRef(0);
+  const invalidatePath = () => {
+    requestId.current++;
+    setResult(null);
+    setError("");
+    setBusy(false);
+  };
   const analyze = async () => {
     if (!src || !dst) return;
+    const id = ++requestId.current;
     setBusy(true);
     setError("");
     setResult(null);
     try {
       setPathIndex(0);
-      setResult(
-        await api.reachability(
-          src, dst, protocol, protocol === "icmp" ? "" : port,
-          protocol === "icmp" ? "" : sourcePort, ipVersion, state, assumeSession,
-          sourceIp, destinationIp, protocol === "icmp" ? icmpType : "", snapshotId,
-          data?.nodes.find(n => n.entity_id === src && n.type === "segment")?.segment_type === "local" ? "segment" : "ingress",
-        ),
+      const wireProtocol = protocol === "icmp" && ipVersion === "6" ? "icmpv6" : protocol;
+      const response = await api.reachability(
+        src, dst, wireProtocol, protocol === "icmp" ? "" : port,
+        protocol === "icmp" ? "" : sourcePort, ipVersion, state, assumeSession,
+        sourceIp, destinationIp, protocol === "icmp" ? icmpType : "", snapshotId,
+        data?.nodes.find(n => n.entity_id === src && n.type === "segment")?.segment_type === "local" ? "segment" : "ingress",
       );
+      if (id === requestId.current) setResult(response);
     } catch (e) {
-      setError(String(e));
+      if (id === requestId.current) setError(String(e));
     } finally {
-      setBusy(false);
+      if (id === requestId.current) setBusy(false);
     }
   };
   if (!data)
@@ -200,7 +208,7 @@ export function TopologyView({ snapshotId = "" }: { snapshotId?: string }) {
           </div>
           <Route />
         </div>
-        <div className="path-controls">
+        <div className="path-controls" onChangeCapture={invalidatePath}>
           <label className="path-endpoint">
             Source
             <select aria-describedby={hasLocalEndpoint ? "source-local-hint" : undefined} aria-label="Source" value={src} onChange={(e) => setSrc(e.target.value)}>
@@ -241,7 +249,7 @@ export function TopologyView({ snapshotId = "" }: { snapshotId?: string }) {
             >
               <option>tcp</option>
               <option>udp</option>
-              <option>icmp</option>
+              <option value="icmp">{ipVersion === "6" ? "icmpv6" : "icmp"}</option>
             </select>
           </label>
           <label>

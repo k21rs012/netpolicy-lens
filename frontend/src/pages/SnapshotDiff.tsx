@@ -15,8 +15,17 @@ const changeLabel: Record<ObjectDiff["change"], string> = {
   REMOVED: "削除",
   CHANGED: "変更",
 };
-const valueText = (value: any) =>
-  Array.isArray(value) ? value.join(", ") : value == null ? "—" : String(value);
+const valueText = (value: unknown): string =>
+  Array.isArray(value) ? value.map(valueText).join(", ") :
+    value == null ? "—" : typeof value === "object" ? JSON.stringify(value) : String(value);
+
+function objectLabel(kind: string, value: ObjectDiff["before"]) {
+  if (!value) return "—";
+  if (kind === "route" || kind === "nat") {
+    return value.trace?.raw_config || valueText(value);
+  }
+  return value.name || value.id || "—";
+}
 export function SnapshotDiff({ snapshots }: { snapshots: Snapshot[] }) {
   const [protocol, setProtocol] = useState("");
   const [ipVersion, setIpVersion] = useState("");
@@ -151,7 +160,7 @@ export function SnapshotDiff({ snapshots }: { snapshots: Snapshot[] }) {
               <span>Network変更</span>
               <b>{data.summary.network_changes}</b>
               <Network />
-              <small>IF / VLAN / Zone</small>
+              <small>IF / VLAN / Zone / Route / NAT</small>
             </article>
           </div>
           <section className="diff-section">
@@ -269,7 +278,7 @@ export function SnapshotDiff({ snapshots }: { snapshots: Snapshot[] }) {
             <div className="section-head">
               <div>
                 <small>NETWORK STRUCTURE DIFF</small>
-                <h2>Interface / VLAN / Zone変更</h2>
+                <h2>Interface / VLAN / Zone / Route / NAT変更</h2>
               </div>
               <span>{data.network.length} changes</span>
             </div>
@@ -319,7 +328,7 @@ function ObjectDiffTable({ items }: { items: ObjectDiff[] }) {
                     </small>
                   ))
                 ) : (
-                  <small>{item.before?.name || item.before?.id || "—"}</small>
+                  <small>{objectLabel(item.kind, item.before)}</small>
                 )}
               </td>
               <td>
@@ -330,7 +339,7 @@ function ObjectDiffTable({ items }: { items: ObjectDiff[] }) {
                     </small>
                   ))
                 ) : (
-                  <small>{item.after?.name || item.after?.id || "—"}</small>
+                  <small>{objectLabel(item.kind, item.after)}</small>
                 )}
               </td>
             </tr>

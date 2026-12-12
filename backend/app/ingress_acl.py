@@ -21,8 +21,10 @@ def evaluate_ingress_acl(config: CanonicalConfig, ingress: Segment, packet: Pack
     if len(interfaces) != 1:
         return unknown("入口Interfaceを一意に特定できません")
     interface = interfaces[0]
-    names = {p.name for p in config.policies}
-    if any(name not in names for name in interface.acl_in):
+    bound = (interface.acl_by_family.get(packet.ip_version, {}).get("in", [])
+             if interface.acl_by_family else interface.acl_in)
+    names = {p.name for p in config.policies if p.ip_version in {None, packet.ip_version}}
+    if any(name not in names for name in bound):
         return unknown("入口に参照されているACLの定義が不足しています")
     # Unbound NAT/VTY/SNMP definitions and outbound ACLs must not participate.
     policies = [p for p in config.policies if p.enabled and p.direction == "in"
