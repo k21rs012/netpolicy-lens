@@ -6,7 +6,8 @@ from .models import Segment
 from .reachability_models import FlowState, Packet
 
 
-IPNetwork = ipaddress.IPv4Network | ipaddress.IPv6Network
+from .networks import IPNetwork, segment_networks
+
 IPAddress = ipaddress.IPv4Address | ipaddress.IPv6Address
 
 
@@ -26,18 +27,9 @@ def create_flow(
     if source_mode == "ingress" and source.type == "local":
         raise FlowInputError("機器自身をSourceにする場合はsegmentモードを指定してください")
 
-    def networks(segment: Segment) -> list[IPNetwork]:
-        values = []
-        for raw in segment.networks:
-            try:
-                values.append(ipaddress.ip_network(raw, strict=False))
-            except ValueError:
-                continue
-        return values
-
     if icmp_type is not None and (not 0 <= icmp_type <= 255 or protocol not in {"icmp", "icmpv6"}):
         raise FlowInputError("icmp_type requires ICMP and a value between 0 and 255")
-    source_networks, destination_networks = networks(source), networks(destination)
+    source_networks, destination_networks = segment_networks(source), segment_networks(destination)
     family = ip_version
     addresses: list[IPAddress | None] = []
     for value, candidates, label in (

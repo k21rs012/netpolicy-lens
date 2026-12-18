@@ -1,6 +1,9 @@
 """Conditioned matrix cells use the same path evaluator as Path trace."""
 from __future__ import annotations
 
+from dataclasses import dataclass
+
+from .analyzer import build_matrix
 from .models import CanonicalConfig, MatrixCell
 from .reachability import analyze_reachability
 from .path_results import aggregate_verdicts
@@ -23,6 +26,34 @@ def normalize_query(protocol: str | None, port: int | None, ip_version: int | No
     if port is not None and protocol not in PORT_PROTOCOLS:
         raise ValueError("port requires TCP, UDP or SCTP")
     return protocol
+
+
+@dataclass(frozen=True)
+class MatrixQuery:
+    """Identical evaluation mode and scope for snapshots and live matrices."""
+    protocol: str | None
+    port: int | None
+    ip_version: int | None
+
+    @property
+    def conditioned(self) -> bool:
+        return any(v is not None for v in (self.protocol, self.port, self.ip_version))
+
+    @property
+    def evaluation(self) -> str:
+        return "path" if self.conditioned else "policy_summary"
+
+    def cells(self, configs: list[CanonicalConfig], source_ids: list[str] | None = None,
+              destination_ids: list[str] | None = None) -> list[MatrixCell]:
+        if not self.conditioned:
+            return build_matrix(configs, source_ids, destination_ids)
+        return build_query_matrix(configs, self.protocol, self.port, ip_version=self.ip_version,
+                                  source_ids=source_ids, destination_ids=destination_ids)
+
+
+def _reason(label: str, result: dict) -> str:
+    reason = result["route_reason"] or " / ".join(step["reason"] for step in result["steps"])
+    return f"{label}: {reason or result['result']}"
 
 
 def build_query_matrix(
@@ -55,8 +86,7 @@ def build_query_matrix(
                     allowed.append(label)
                 elif result["result"] == "DENY":
                     denied.append(label)
-                reason = result["route_reason"] or " / ".join(step["reason"] for step in result["steps"])
-                reasons.append(f"{label}: {reason or result['result']}")
+                reasons.append(_reason(label, result))
                 for index, path in enumerate(result.get("paths") or [result], 1):
                     if path.get("destination_ranges"):
                         ranges.append({"addresses": path["destination_ranges"], "result": path["result"],

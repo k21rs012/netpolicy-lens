@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Query
-from ..matrix_query import normalize_query
+from ..services.matrix import validated_query
 from ..diff import compare_snapshots
 from .. import dependencies as deps
 
@@ -13,10 +13,7 @@ router = APIRouter()
 def snapshot_diff(before: str | None = None, after: str | None = None,
                   protocol: str | None = None, port: int | None = Query(None, ge=0, le=65535),
                   ip_version: int | None = None):
-    try:
-        protocol = normalize_query(protocol, port, ip_version)
-    except ValueError as exc:
-        raise HTTPException(422, str(exc)) from exc
+    query = validated_query(protocol, port, ip_version)
     available = deps.store.list()
     if not before or not after:
         if len(available) < 2:
@@ -28,5 +25,5 @@ def snapshot_diff(before: str | None = None, after: str | None = None,
         raise HTTPException(404, "Snapshot not found")
     if before == after:
         raise HTTPException(422, "異なるSnapshotを選択してください")
-    result = compare_snapshots(deps.store.load(before), deps.store.load(after), protocol, port, ip_version)
+    result = compare_snapshots(deps.store.load(before), deps.store.load(after), query.protocol, port, ip_version)
     return {"before": before_meta, "after": after_meta, **result}

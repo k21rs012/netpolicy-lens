@@ -3,6 +3,11 @@ from __future__ import annotations
 from .models import Policy
 
 
+DEFINITION_ONLY_NETWORK_OSES = {
+    "ios", "ios-xe", "nx-os", "aos-cx", "eos", "alliedware-plus",
+    "rtx", "exos", "voss",
+}
+
 SERVICE_PORTS = {
     "http": 80,
     "www": 80, "telnet": 23, "snmp": 161, "snmptrap": 162, "ntp": 123,

@@ -4,7 +4,8 @@ import ipaddress
 from typing import Literal
 
 from .models import CanonicalConfig, Confidence, MatrixCell, Policy, Segment
-from .policy_utils import policy_chain_key, policy_order, service_labels
+from .networks import segment_networks as parse_segment_networks
+from .policy_utils import DEFINITION_ONLY_NETWORK_OSES, policy_chain_key, policy_order, service_labels
 
 
 def _is_any(value: str) -> bool:
@@ -38,10 +39,7 @@ def _network_coverage(policy_values: list[str], segment: Segment) -> Coverage:
             unresolved = True
     if not segment.networks:
         return "PARTIAL" if policy_values else "NONE"
-    segment_networks: list[ipaddress.IPv4Network | ipaddress.IPv6Network] = []
-    for value in segment.networks:
-        try: segment_networks.append(ipaddress.ip_network(value, strict=False))
-        except ValueError: pass
+    segment_networks = parse_segment_networks(segment)
     if not segment_networks: return "PARTIAL" if policy_values else "NONE"
     overlap = False; fully_covered = True
     for segment_network in segment_networks:
@@ -106,9 +104,8 @@ def effective_policies(policies: list[Policy], src: Segment, dst: Segment, *, or
 def build_matrix(configs: list[CanonicalConfig], source_ids: list[str] | None = None,
                  destination_ids: list[str] | None = None) -> list[MatrixCell]:
     segments = [s for cfg in configs for s in cfg.segments]
-    definition_only_os = {"ios", "ios-xe", "nx-os", "aos-cx", "eos", "alliedware-plus", "rtx", "exos", "voss"}
     policies = [p for cfg in configs for p in cfg.policies
-                if not (p.direction == "unknown" and cfg.device.network_os in definition_only_os)]
+                if not (p.direction == "unknown" and cfg.device.network_os in DEFINITION_ONLY_NETWORK_OSES)]
     policies = sorted((p for p in policies if p.enabled),
                       key=lambda p: (p.device, policy_chain_key(p), policy_order(p)))
     by_source: dict[str, list[Policy]] = {}

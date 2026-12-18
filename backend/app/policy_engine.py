@@ -1,18 +1,14 @@
 from __future__ import annotations
 
-import ipaddress
+from .networks import versions
 
 from .analyzer import policy_coverage
 from .destination_ranges import refine_boundaries
 from .models import CanonicalConfig, Confidence, Policy, Segment
-from .policy_utils import packet_matches, policy_chain_key, policy_order
+from .policy_utils import DEFINITION_ONLY_NETWORK_OSES, packet_matches, policy_chain_key, policy_order
 from .reachability_models import ChainVerdict, HopResult, Packet
 
 
-DEFINITION_ONLY_NETWORK_OSES = {
-    "ios", "ios-xe", "nx-os", "aos-cx", "eos", "alliedware-plus",
-    "rtx", "exos", "voss",
-}
 STATEFUL_NETWORK_OSES = {"srx", "fortios", "panos", "asa", "ftd"}
 
 
@@ -49,14 +45,6 @@ def policy_applies(
             return False
 
     if policy.ip_version:
-        def versions(segment: Segment) -> set[int]:
-            result: set[int] = set()
-            for raw in segment.networks:
-                try:
-                    result.add(ipaddress.ip_network(raw, strict=False).version)
-                except ValueError:
-                    continue
-            return result
         ingress_versions, egress_versions = versions(ingress), versions(egress)
         if ((ingress_versions and policy.ip_version not in ingress_versions)
                 or (egress_versions and policy.ip_version not in egress_versions)):

@@ -5,9 +5,8 @@ import ipaddress
 from collections import defaultdict
 from itertools import zip_longest
 
-from .analyzer import build_matrix
 from .models import CanonicalConfig, NATRule, Route
-from .matrix_query import build_query_matrix
+from .matrix_query import MatrixQuery
 
 
 POLICY_FIELDS = (
@@ -86,14 +85,12 @@ def _range_signature(cell) -> tuple:
 
 def compare_snapshots(before: list[CanonicalConfig], after: list[CanonicalConfig],
                       protocol: str | None = None, port: int | None = None, ip_version: int | None = None) -> dict[str, Any]:
-    conditioned = protocol is not None or port is not None or ip_version is not None
-    def cells(configs):
-        return build_query_matrix(configs, protocol, port, ip_version=ip_version) if conditioned else build_matrix(configs)
+    query = MatrixQuery(protocol, port, ip_version)
     before_segments = {segment.id: segment for config in before for segment in config.segments}
     after_segments = {segment.id: segment for config in after for segment in config.segments}
     all_segments = {**before_segments, **after_segments}
-    before_cells = {(cell.source, cell.destination): cell for cell in cells(before)}
-    after_cells = {(cell.source, cell.destination): cell for cell in cells(after)}
+    before_cells = {(cell.source, cell.destination): cell for cell in query.cells(before)}
+    after_cells = {(cell.source, cell.destination): cell for cell in query.cells(after)}
     communications: list[dict[str, Any]] = []
     for key in sorted(before_cells.keys() | after_cells.keys()):
         old, new = before_cells.get(key), after_cells.get(key)
@@ -102,7 +99,7 @@ def compare_snapshots(before: list[CanonicalConfig], after: list[CanonicalConfig
         new_allow = sorted(new_allowed - old_allowed); new_deny = sorted(new_denied - old_denied)
         removed_allow = sorted(old_allowed - new_allowed); removed_deny = sorted(old_denied - new_denied)
         result_changed = (old.result if old else None) != (new.result if new else None)
-        range_changed = conditioned and _range_signature(old) != _range_signature(new)
+        range_changed = query.conditioned and _range_signature(old) != _range_signature(new)
         if not (new_allow or new_deny or removed_allow or removed_deny or result_changed or range_changed):
             continue
         src, dst = all_segments.get(key[0]), all_segments.get(key[1])
@@ -152,7 +149,7 @@ def compare_snapshots(before: list[CanonicalConfig], after: list[CanonicalConfig
     )
     network = interfaces + vlans + zones + routes + nat
     return {
-        "evaluation": "path" if conditioned else "policy_summary",
+        "evaluation": query.evaluation,
         "protocol": protocol, "port": port, "ip_version": ip_version,
         "summary": {
             "new_allow": sum(len(x["new_allow"]) for x in communications),
