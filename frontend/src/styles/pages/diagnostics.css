@@ -1,0 +1,36 @@
+.policy-toolbar input {
+  width: 86px;
+  height: 30px;
+  margin-left: 5px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 500 10px 'IBM Plex Mono';
+}
+.debug-output { min-width: 0; display: flex; flex-direction: column; background: #101915; }
+.debug-output>div {
+  height: 50px;
+  padding: 7px 12px;
+  border-bottom: 1px solid #26352f;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #9bb1a7;
+}
+.debug-output>div span { display: flex; align-items: center; gap: 7px; font-size: var(--text-tiny); }
+.debug-output>div svg { width: 14px; color: #5fc99d; }
+.debug-output>div button {
+  height: 34px;
+  background: #1d3029;
+  border-color: #355046;
+  color: #d3e3dc;
+  font-size: var(--text-label);
+}
+.debug-output pre { flex: 1; }
+.debug-output>pre { min-height: 0; }
+@media (max-width:900px) {
+  .debug-output pre { min-height: 370px; }
+  .policy-toolbar label { flex: 1 1 120px; }
+  .policy-toolbar input,.policy-toolbar select { width: 100%; }
+}

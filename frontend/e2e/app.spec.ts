@@ -39,6 +39,7 @@ async function mockApi(page: Page) {
 }
 
 test.beforeEach(async ({ page }) => {
+  await page.route("https://fonts.googleapis.com/**", route => route.abort());
   await mockApi(page);
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "ポリシーマトリクス" })).toBeVisible();
@@ -284,6 +285,7 @@ for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 850 });
     await page.evaluate(() => localStorage.removeItem("netpolicy-sidebar-collapsed"));
     await page.reload();
+    await expect(page.locator(".matrix")).toBeVisible();
     const toggle = page.getByRole("switch", { name: "ダークモード" });
     await toggle.click();
     await expect(toggle).toBeChecked();
@@ -314,6 +316,7 @@ for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 850 });
     await page.evaluate(() => localStorage.removeItem("netpolicy-sidebar-collapsed"));
     await page.reload();
+    await expect(page.locator(".matrix")).toBeVisible();
     const toggle = page.locator(".sidebar-toggle");
     for (let i = 0; i < 3; i++) {
       await expect(toggle).toBeVisible();
@@ -421,7 +424,7 @@ test(`Matrixの通信条件・判定根拠・経路なしを表示する（${wid
   await cell.click();
   await expect(detail).toContainText("経路なし");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await page.screenshot({ path: testInfo.outputPath("matrix-query.png") });
+  await page.screenshot({ animations: "disabled", path: testInfo.outputPath("matrix-query.png") });
 });
 }
 

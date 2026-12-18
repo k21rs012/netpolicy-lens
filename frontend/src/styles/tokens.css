@@ -1,0 +1,26 @@
+:root {
+  font-family: 'DM Sans',sans-serif;
+  color: #19211f;
+  background: #f4f6f3;
+  font-synthesis: none;
+  --ink: #19211f;
+  --muted: #6e7874;
+  --line: #dfe4df;
+  --green: #167c5a;
+  --green-soft: #e7f5ee;
+  --red: #bd443e;
+  --red-soft: #fbecea;
+  --amber: #a87018;
+  --amber-soft: #fff4d8;
+  --blue: #356f91;
+  --dark: #0d1714;
+  --space-sm: 8px;
+  --space-md: 12px;
+  --radius-sm: 6px;
+  --radius-md: 7px;
+  --radius-lg: 8px;
+  --text-caption: 11px;
+  --text-small: 12px;
+  --text-label: 10px;
+  --text-tiny: 9px;
+}

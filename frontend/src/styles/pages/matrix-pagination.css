@@ -1,0 +1,19 @@
+.matrix-pagination { margin: 12px 28px; display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; }
+.matrix-pagination > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  font-size: var(--text-small);
+}
+.matrix-pagination small { flex-basis: 100%; color: var(--muted); }
+.matrix-page-message {
+  margin: 24px 28px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-md);
+  overflow-wrap: anywhere;
+}
+@media (max-width:600px) {
+  .matrix-pagination, .matrix-page-message { margin-inline: 16px; }
+}

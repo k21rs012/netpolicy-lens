@@ -1,0 +1,19 @@
+.overview {
+  display: grid;
+  grid-template-columns: repeat(4,1fr);
+  gap: 1px;
+  background: var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.overview>div { background: #fff; padding: 20px 26px; position: relative; }
+.overview span {
+  font-size: var(--text-caption);
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: .5px;
+}
+.overview b { display: block; font: 600 25px 'IBM Plex Mono'; margin-top: 6px; }
+.overview svg { position: absolute; right: 25px; bottom: 23px; color: #bac4bf; }
+.overview>div:nth-child(2) svg { color: var(--green); }
+.overview>div:nth-child(3) svg { color: var(--red); }
+.overview>div:nth-child(4) svg { color: var(--amber); }

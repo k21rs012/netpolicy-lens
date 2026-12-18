@@ -1,0 +1,14 @@
+.vendor.fortinet { background: #fff0eb; color: #d04d2e; }
+.vendor.paloalto { background: #e9f5f7; color: #16788c; }
+.vendor.aruba { background: #fff2e7; color: #e06b27; }
+.vendor.arista { background: #eaf1fb; color: #2d66a5; }
+.vendor.allied { background: #f2ecfa; color: #7450a6; }
+.vendor.vyos { background: #e9f5ee; color: #26805c; }
+.warning-dot,.clean-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  margin-left: auto;
+  background: var(--amber);
+}
+.clean-dot { background: var(--green); }

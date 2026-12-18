@@ -1,0 +1,12 @@
+.ingress-acl-result {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 14px;
+  margin: 12px 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ingress-acl-result > div { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-md); }
+.ingress-acl-result small { color: var(--muted); line-height: 1.6; }
+.ingress-acl-result pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ingress-acl-result summary { cursor: pointer; }

@@ -1,0 +1,31 @@
+.debug {
+  display: grid;
+  grid-template-columns: 230px minmax(0,1fr);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  overflow: hidden;
+  background: #fff;
+  min-height: 580px;
+}
+.debug-list { background: #f7f9f7; border-right: 1px solid var(--line); padding: 8px; }
+.debug-list button {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  justify-content: flex-start;
+  text-align: left;
+}
+.debug-list button.active { background: #fff; box-shadow: 0 1px 5px #16201916; }
+.debug-list button>span { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.debug-list button small,.debug-list button span { overflow: hidden; text-overflow: ellipsis; }
+.debug-list button small { font: 400 9px 'IBM Plex Mono'; color: #8a9490; }
+.debug-list button svg:last-child { width: 13px; }
+.debug pre {
+  margin: 0;
+  min-width: 0;
+  background: #101915;
+  color: #b9d6c9;
+  padding: 22px;
+  overflow: auto;
+  font: 400 11px/1.6 'IBM Plex Mono';
+}

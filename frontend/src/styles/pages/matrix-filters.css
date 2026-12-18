@@ -1,0 +1,76 @@
+.matrix-advanced {
+  margin: 0 28px;
+  padding: 11px 15px;
+  background: #fbfcfb;
+  border: 1px solid var(--line);
+  border-top: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+}
+.matrix-advanced .search { width: 220px; background: #fff; }
+.matrix-advanced label,.policy-toolbar label {
+  height: 34px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  padding-left: 8px;
+  background: #fff;
+  color: var(--muted);
+  font-size: var(--text-tiny);
+}
+.matrix-advanced select,.policy-toolbar select {
+  height: 30px;
+  min-width: 78px;
+  margin-left: 5px;
+  border: 0;
+  outline: 0;
+  background-color: transparent;
+  color: var(--ink);
+  font: 500 10px 'IBM Plex Mono';
+}
+.matrix-advanced button { height: 34px; padding: 0 9px; }
+.matrix-advanced button svg { width: 13px; }
+.matrix-advanced>span { margin-left: auto; font: 500 9px 'IBM Plex Mono'; color: var(--muted); }
+.filtered-cell {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  color: #c0c7c3;
+  background: #f8f9f8;
+  border-radius: var(--radius-sm);
+}
+.matrix-no-results {
+  margin: 0 28px 28px;
+  min-height: 220px;
+  border: 1px solid var(--line);
+  border-radius: 0 0 9px 9px;
+  background: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  color: var(--muted);
+  font-size: var(--text-caption);
+}
+.matrix-no-results>svg { color: #9ca6a1; }
+.matrix-no-results button { margin-left: 6px; }
+.policy-toolbar { justify-content: flex-start; gap: var(--space-sm); flex-wrap: wrap; }
+.policy-toolbar .result-count { margin-left: auto; }
+@media (max-width:900px) {
+  .matrix-advanced { margin: 0 16px; }
+  .matrix-no-results { margin: 0 16px 20px; }
+  .matrix-advanced .search { width: 100%; }
+  .matrix-advanced>span { width: 100%; margin-left: 0; }
+  .policy-toolbar .search { width: 100%; }
+}
+@media (max-width:600px) {
+  .matrix-advanced label { flex: 1 1 30%; }
+  .matrix-advanced select { width: 100%; }
+  .matrix-advanced button { flex: 1 1 100%; }
+  .policy-toolbar label { flex: 1; }
+  .policy-toolbar select { width: 100%; }
+  .policy-toolbar .result-count { width: 100%; margin-left: 0; }
+}

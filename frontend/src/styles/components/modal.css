@@ -1,0 +1,46 @@
+.modal-backdrop {
+  position: fixed;
+  z-index: 70;
+  inset: 0;
+  background: #09130f88;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+.modal {
+  width: 520px;
+  max-width: 100%;
+  background: #fff;
+  border-radius: 11px;
+  padding: 25px;
+  box-shadow: 0 22px 70px #02070555;
+}
+.field {
+  font-size: var(--text-caption);
+  color: #6d7873;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 20px 0 12px;
+}
+.field input { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px; outline: 0; }
+.dropzone {
+  border: 1px dashed #aebdb6;
+  background: #f7faf8;
+  border-radius: var(--radius-lg);
+  min-height: 190px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #66746e;
+  position: relative;
+  text-align: center;
+  padding: 20px;
+}
+.dropzone>svg { color: var(--green); width: 27px; height: 27px; margin-bottom: 12px; }
+.dropzone b { font-size: 13px; }
+.dropzone span { font-size: var(--text-label); margin-top: 5px; }
+.dropzone input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.dropzone em { font: 500 10px 'IBM Plex Mono'; color: var(--green); margin-top: 12px; }
+.modal-actions { display: flex; justify-content: flex-end; gap: var(--space-sm); margin-top: 18px; }

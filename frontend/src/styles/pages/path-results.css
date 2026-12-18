@@ -1,0 +1,72 @@
+.path-panel .path-field-hint {
+  display: block;
+  color: var(--muted);
+  font-size: var(--text-caption);
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: normal;
+  margin-top: 2px;
+}
+.path-panel .path-help {
+  margin: 0 18px 18px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  color: var(--muted);
+}
+.path-help summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  cursor: pointer;
+  list-style: none;
+  font-size: var(--text-small);
+  line-height: 1.5;
+}
+.path-help summary::-webkit-details-marker { display: none; }
+.path-help summary>svg { flex: none; width: 16px; height: 16px; }
+.path-help summary>span { flex: 1; min-width: 0; }
+.path-help summary:focus-visible { outline: 2px solid var(--green); outline-offset: 4px; border-radius: 3px; }
+.path-help[open] .path-help-chevron { transform: rotate(180deg); }
+.path-help-content {
+  padding: 10px 0 0 24px;
+  font-size: var(--text-small);
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+.path-help-content p { margin: 0 0 8px; }
+.path-help-content p:last-child { margin-bottom: 0; }
+@media (max-width:600px) {
+  .path-panel .path-help { margin-left: 14px; margin-right: 14px; }
+}
+.path-summary, .path-selected { color: var(--muted); line-height: 1.6; overflow-wrap: anywhere; }
+.path-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 10px;
+  margin: 16px 0;
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 3px;
+}
+.path-options button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-sm);
+  text-align: left;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  min-width: 0;
+  cursor: pointer;
+}
+.path-options button[aria-pressed="true"] {
+  border-color: var(--green);
+  box-shadow: inset 0 0 0 1px var(--green);
+  background: var(--surface-alt);
+}
+.path-options button:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.path-options button small { grid-column: 1 / -1; color: var(--muted); overflow-wrap: anywhere; }
+.path-limit { display: flex; align-items: flex-start; gap: var(--space-sm); line-height: 1.6; }
+.path-limit svg { flex-shrink: 0; width: 18px; margin-top: 3px; }

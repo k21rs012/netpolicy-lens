@@ -1,0 +1,30 @@
+.sidebar,.app>main,.mobile-menu { transition: width .2s ease,margin-left .2s ease,left .2s ease; }
+.mobile-menu {
+  display: grid;
+  place-items: center;
+  position: fixed;
+  z-index: 30;
+  left: 218px;
+  top: 29px;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border-radius: 50%;
+  background: #fff;
+  color: #375148;
+  box-shadow: 0 3px 12px #07120e33;
+}
+.sidebar-collapsed .sidebar { width: 74px; padding-left: 10px; padding-right: 10px; }
+.sidebar-collapsed .brand { justify-content: center; padding-left: 0; padding-right: 0; }
+.sidebar-collapsed .brand>span,.sidebar-collapsed .side-foot,.sidebar-collapsed .beta { display: none; }
+.sidebar-collapsed .sidebar nav button {
+  justify-content: center;
+  gap: 0;
+  padding-left: 0;
+  padding-right: 0;
+  font-size: 0;
+}
+.sidebar-collapsed .sidebar nav button svg { width: 20px; height: 20px; }
+.sidebar-collapsed.app>main { margin-left: 74px; width: calc(100% - 74px); }
+.sidebar-collapsed .mobile-menu { left: 54px; }
+.sidebar-collapsed header { padding-left: 46px; }

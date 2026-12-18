@@ -1,0 +1,25 @@
+.empty,.loading {
+  margin: 28px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  min-height: 430px;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  text-align: center;
+  padding: 24px;
+}
+.empty h2 { font-size: 20px; margin: 25px 0 5px; }
+.empty p { font-size: var(--text-small); color: var(--muted); margin-bottom: 20px; }
+.empty-visual { width: 120px; height: 90px; position: relative; display: grid; place-items: center; }
+.empty-visual svg { width: 45px; height: 45px; color: var(--green); }
+.empty-visual i { position: absolute; width: 9px; height: 9px; border-radius: 50%; background: #adcdbf; }
+.empty-visual i:nth-child(2) { left: 5px; top: 12px; }
+.empty-visual i:nth-child(3) { right: 7px; top: 5px; }
+.empty-visual i:nth-child(4) { right: 18px; bottom: 2px; }
+.loading { display: flex; gap: 10px; color: #6f7b76; }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}

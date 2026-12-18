@@ -1,0 +1,41 @@
+.panel,.cards,.debug { margin: 28px; }
+.panel { background: #fff; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 15px;
+  border-bottom: 1px solid var(--line);
+}
+.search {
+  width: min(320px,100%);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+}
+.search svg { color: #929c97; width: 15px; }
+.search input { border: 0; outline: 0; padding: 8px; width: 100%; min-width: 0; }
+.result-count { font: 500 10px 'IBM Plex Mono'; color: var(--muted); white-space: nowrap; }
+.table-scroll { overflow: auto; }
+.data-table { border-collapse: collapse; width: 100%; min-width: 760px; font-size: var(--text-small); }
+.data-table th {
+  text-align: left;
+  background: #f8faf8;
+  color: #74807b;
+  text-transform: uppercase;
+  font-size: var(--text-tiny);
+  letter-spacing: .6px;
+  padding: 11px 15px;
+  border-bottom: 1px solid var(--line);
+}
+.data-table td { padding: 14px 15px; border-bottom: 1px solid #e9ecea; }
+.data-table td b,.data-table td small { display: block; }
+.data-table td small { color: #8a9490; margin-top: 3px; }
+.data-table td code {
+  font: 500 10px 'IBM Plex Mono';
+  background: #f1f4f2;
+  padding: 4px 6px;
+  border-radius: 4px;
+}

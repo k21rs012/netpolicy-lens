@@ -1,0 +1,163 @@
+.status.no_route { color: #65736d; }
+.topology-page { margin: 28px; }
+.topology-summary {
+  display: grid;
+  grid-template-columns: 160px 160px 160px 1fr;
+  gap: 10px;
+  margin-bottom: 15px;
+}
+.topology-summary article,.topology-summary>div {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 14px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.topology-summary article>svg { color: var(--green); width: 22px; height: 22px; }
+.topology-summary span { font-size: var(--text-tiny); color: var(--muted); text-transform: uppercase; }
+.topology-summary span b {
+  font: 600 20px 'IBM Plex Mono';
+  display: block;
+  color: var(--ink);
+  margin-top: 2px;
+}
+.topology-summary>div { display: block; }
+.topology-summary>div b { font-size: var(--text-label); }
+.topology-summary>div p { font-size: var(--text-label); color: var(--muted); margin: 4px 0 0; }
+.topology-panel,.path-panel {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+.topology-legend { display: flex; gap: 15px; font-size: var(--text-tiny); color: var(--muted); }
+.topology-legend span { display: flex; align-items: center; gap: 5px; }
+.topology-legend i { width: 20px; height: 2px; background: #a6b0ab; }
+.topology-legend i.inferred { background: transparent; border-top: 2px dashed var(--green); }
+.topology-canvas {
+  overflow: auto;
+  background: radial-gradient(#dce3df 1px,transparent 1px);
+  background-size: 18px 18px;
+}
+.topology-canvas svg { display: block; }
+.topology-canvas line { stroke: #b6c0bb; stroke-width: 1.5; }
+.topology-canvas line.adjacent { stroke: var(--green); stroke-width: 2; stroke-dasharray: 7 5; }
+.topology-canvas line.path-active { stroke: #ef8c31; stroke-width: 3; stroke-dasharray: none; }
+.topology-canvas>svg>g>text { font: 500 8px 'IBM Plex Mono'; fill: #47705f; }
+.topology-node rect { fill: #fff; stroke: #cdd5d1; stroke-width: 1; }
+.topology-node.device rect { fill: #13211c; stroke: #13211c; }
+.topology-node.device svg { stroke: #67d1a5; }
+.topology-node.segment svg { stroke: var(--green); }
+.topology-node .node-label { font: 600 10px 'DM Sans'; fill: var(--ink); }
+.topology-node .node-subtitle { font: 400 7px 'IBM Plex Mono'; fill: #78847f; }
+.topology-node.device .node-label { fill: #fff; }
+.topology-node.device .node-subtitle { fill: #92a59d; }
+.topology-node.path-active rect { stroke: #ef8c31; stroke-width: 3; }
+.path-panel>.section-head>svg { color: var(--green); }
+.path-controls {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 16px;
+  background: #f8faf8;
+  border-bottom: 1px solid var(--line);
+}
+.path-controls>svg { margin-bottom: 10px; color: #8c9792; }
+.path-controls label {
+  font-size: var(--text-tiny);
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.path-controls select,.path-controls input {
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: #fff;
+  padding: 0 9px;
+  outline: 0;
+  font-size: var(--text-label);
+  max-width: 235px;
+}
+.path-controls label:first-child select,.path-controls label:nth-child(3) select { width: 220px; }
+.path-controls input { width: 75px; }
+.path-controls button { height: 36px; margin-left: auto; }
+.path-result { padding: 18px; }
+.path-verdict {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: 13px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: #fafbfa;
+}
+.path-verdict>span { font: 500 10px 'IBM Plex Mono'; border-left: 1px solid var(--line); padding-left: 12px; }
+.path-verdict>small { margin-left: auto; color: var(--muted); font-size: var(--text-tiny); }
+.path-chain { display: flex; align-items: center; gap: 5px; padding: 19px 4px; overflow: auto; }
+.path-chain>span { display: flex; align-items: center; position: relative; flex: 0 0 auto; }
+.path-chain b {
+  font-size: var(--text-label);
+  background: #eef5f2;
+  color: #285c49;
+  border: 1px solid #d2e4dc;
+  border-radius: 16px;
+  padding: 7px 10px;
+}
+.path-chain small { display: none; }
+.path-chain svg { width: 14px; margin: 0 4px; color: #89948f; }
+.hop-list article {
+  display: grid;
+  grid-template-columns: 31px 180px 1fr auto;
+  align-items: center;
+  gap: var(--space-md);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  margin-bottom: 8px;
+}
+.hop-number {
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  background: #17251f;
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font: 500 9px 'IBM Plex Mono';
+}
+.hop-list h3 { font-size: var(--text-small); margin: 2px 0; }
+.hop-list small { font: 400 8px 'IBM Plex Mono'; color: #89938f; }
+.hop-list p { font-size: var(--text-tiny); color: var(--muted); margin: 0; }
+.hop-reason b { font-size: var(--text-label); display: block; }
+.hop-reason code {
+  font: 400 8px 'IBM Plex Mono';
+  display: block;
+  background: #f4f6f4;
+  padding: 6px;
+  margin: 5px 0;
+  word-break: break-all;
+}
+.no-route {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  color: #6e7a75;
+  padding: 30px;
+}
+.no-route p { font-size: var(--text-caption); }
+.topology-note {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #7b8581;
+  font-size: var(--text-tiny);
+  margin: 0;
+  padding: 0 18px 17px;
+}
+.topology-note svg { width: 13px; }

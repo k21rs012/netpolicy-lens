@@ -1,0 +1,6 @@
+/* Keep communication controls readable when an IP family selector is present. */
+.matrix-tools { flex-wrap: wrap; }
+.matrix-tools label { white-space: nowrap; min-width: 0; }
+@media (max-width:600px) {
+  .matrix-tools label { flex: 1 1 120px; }
+}

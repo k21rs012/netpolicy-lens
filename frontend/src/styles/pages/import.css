@@ -1,0 +1,91 @@
+.import-modal { max-height: 90vh; display: flex; flex-direction: column; }
+.import-modal.paste-mode { width: 760px; }
+.import-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 3px;
+  margin-bottom: 13px;
+  background: #f4f6f4;
+}
+.import-tabs button { border: 0; background: transparent; color: #76817c; }
+.import-tabs button.active { background: #fff; color: var(--green); box-shadow: 0 1px 4px #14211c19; }
+.paste-configs { overflow: auto; padding-right: 4px; min-height: 220px; }
+.paste-guide {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--green-soft);
+  border: 1px solid #cee6da;
+  border-radius: var(--radius-md);
+  padding: 11px;
+  margin-bottom: 10px;
+}
+.paste-guide>svg { color: var(--green); }
+.paste-guide>span { display: flex; flex-direction: column; flex: 1; }
+.paste-guide b { font-size: var(--text-caption); }
+.paste-guide small { font-size: var(--text-tiny); color: #668076; margin-top: 2px; }
+.paste-guide button { background: #fff; }
+.paste-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 11px;
+  margin-bottom: 9px;
+  background: #fafbfa;
+}
+.paste-card-head { display: flex; align-items: center; gap: var(--space-sm); margin-bottom: 8px; }
+.paste-card-head>span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 90px;
+  font-size: var(--text-label);
+}
+.paste-card-head>span svg { width: 14px; color: var(--green); }
+.paste-card-head>input {
+  height: 32px;
+  flex: 1;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 0 9px;
+  font: 500 10px 'IBM Plex Mono';
+  outline: 0;
+  background: #fff;
+}
+.paste-card-head .danger { color: var(--red); width: 32px; height: 32px; }
+.paste-card textarea {
+  display: block;
+  width: 100%;
+  height: 145px;
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: #101915;
+  color: #c4ded2;
+  padding: 11px;
+  outline: 0;
+  font: 400 10px/1.55 'IBM Plex Mono';
+  tab-size: 2;
+}
+.paste-card>small {
+  display: block;
+  text-align: right;
+  margin-top: 5px;
+  color: #8b9591;
+  font: 400 8px 'IBM Plex Mono';
+}
+.import-error {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--red);
+  background: var(--red-soft);
+  border: 1px solid #ecc5c1;
+  border-radius: var(--radius-sm);
+  padding: 9px;
+  margin-top: 10px;
+  font-size: var(--text-label);
+}
+.import-error svg { width: 14px; }
+.import-modal .modal-actions>span { margin-right: auto; font-size: var(--text-tiny); color: var(--green); }
