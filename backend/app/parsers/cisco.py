@@ -1,63 +1,13 @@
 from __future__ import annotations
 
-import ipaddress
 import re
-from collections import Counter
 
-from ..models import CanonicalConfig, Confidence, Device, Interface, NATRule, ParserCapabilities, ParserWarning, Policy, Route, Segment, VLAN
-from ..policy_utils import SERVICE_PORTS
+from ..models import CanonicalConfig, Device, Interface, NATRule, ParserCapabilities, ParserWarning, Policy, Route, Segment, VLAN
+from .cisco_acl import bind_acls, check_sequences, parse_acl_rule
+from .cisco_routing import parse_forwarding
 from .base import BaseConfigParser
-from .common import hostname_from, interface_networks, mask_to_prefix, slug, wildcard_to_network
+from .common import hostname_from, interface_networks, mask_to_prefix, slug
 from .registry import ParserRegistry
-
-
-def _acl_address(tokens: list[str], pos: int) -> tuple[str, int]:
-    if pos >= len(tokens) or tokens[pos] == "host" and pos + 1 == len(tokens):
-        raise ValueError("ACLのアドレスが不足しています")
-    if tokens[pos] == "any":
-        return "any", pos + 1
-    if tokens[pos] == "host" and pos + 1 < len(tokens):
-        value = tokens[pos + 1]
-        return f"{value}/128" if ":" in value else f"{value}/32", pos + 2
-    if pos + 1 < len(tokens) and re.fullmatch(r"\d+\.\d+\.\d+\.\d+", tokens[pos + 1]):
-        try:
-            return wildcard_to_network(tokens[pos], tokens[pos + 1]), pos + 2
-        except ValueError:
-            pass
-    return tokens[pos], pos + 1
-
-
-def _acl_ports(tokens: list[str], pos: int, *, source: bool = False) -> tuple[list[str], int]:
-    if pos >= len(tokens) or tokens[pos] not in {"eq", "neq", "range", "lt", "gt"}:
-        return ["any"], pos
-    op = tokens[pos]
-    pos += 1
-    values = []
-    while pos < len(tokens):
-        token = tokens[pos].lower()
-        if token in SERVICE_PORTS:
-            value = SERVICE_PORTS[token]
-        elif token.isdecimal() and len(token) <= 5 and int(token) <= 65535:
-            value = int(token)
-        else:
-            break
-        values.append(value)
-        pos += 1
-        if op != "eq" and len(values) == (2 if op == "range" else 1):
-            break
-    if op == "eq" and pos < len(tokens):
-        following = tokens[pos]
-        if source:
-            valid_next = following in {"any", "host"} or "." in following or ":" in following
-        else:
-            valid_next = following in {"log", "log-input", "established", "time-range", "dscp", "precedence"}
-        if not valid_next:
-            raise ValueError("ACLのポート一覧を解釈できません")
-    if not values or (op == "range" and (len(values) != 2 or values[0] > values[1])):
-        raise ValueError(f"ACLのポート指定を解釈できません ({op})")
-    if op == "eq":
-        return [f"eq {v}" if source else str(v) for v in values], pos
-    return [f"{op} {'-'.join(map(str, values))}"], pos
 
 
 class CiscoBaseParser(BaseConfigParser):
@@ -147,7 +97,7 @@ class CiscoBaseParser(BaseConfigParser):
             if current_vlan and (match := re.match(r"name\s+(.+)", line)):
                 current_vlan.name = match.group(1); continue
             if current_acl and re.match(r"(?:\d+\s+)?(?:permit|deny)(?:\s+|$)", line):
-                parsed = self._parse_acl_rule(device.id, current_acl, line, number, acl_seq, current_acl_standard)
+                parsed = parse_acl_rule(self, device.id, current_acl, line, number, acl_seq, current_acl_standard)
                 if parsed:
                     parsed.ip_version = current_acl_family
                     if current_acl_family == 6:
@@ -158,39 +108,20 @@ class CiscoBaseParser(BaseConfigParser):
             if match := re.match(r"access-list\s+(\S+)\s+(.+)", line):
                 acl_name = match.group(1)
                 standard = acl_name.isdigit() and (1 <= int(acl_name) <= 99 or 1300 <= int(acl_name) <= 1999)
-                parsed = self._parse_acl_rule(device.id, acl_name, match.group(2), number, len(policies), standard)
+                parsed = parse_acl_rule(self, device.id, acl_name, match.group(2), number, len(policies), standard)
                 if parsed:
                     parsed.ip_version = 4
                     policies.append(parsed)
                 else: unsupported.append(ParserWarning(device=device.id, line=number, config=line, reason="unsupported ACL statement", parser=self.parser_id))
                 continue
-            if re.match(r"ip route(?: vrf \S+)?\s+\S+\s+\S+\s+\S+", line):
-                tokens = line.split()[2:]; vrf = None
-                if tokens and tokens[0] == "vrf": vrf, tokens = tokens[1], tokens[2:]
-                destination, mask, rest = tokens[0], tokens[1], tokens[2:]
-                try: dest = str(ipaddress.ip_network(f"{destination}/{mask}", strict=False))
-                except ValueError: dest = destination
-                target_is_ip = bool(rest and re.fullmatch(r"[0-9a-fA-F:.]+", rest[0]))
-                interface = None if target_is_ip or not rest else rest[0]
-                next_hop = rest[0] if target_is_ip else rest[1] if len(rest) > 1 and re.fullmatch(r"[0-9a-fA-F:.]+", rest[1]) else None
-                consumed = 1 if target_is_ip else 2 if next_hop else 1
-                metric = int(rest[consumed]) if len(rest) > consumed and rest[consumed].isdigit() else None
-                routes.append(Route(device=device.id, destination=dest, next_hop=next_hop,
-                    interface=interface, metric=metric, vrf=vrf, trace=self.trace(number, raw)))
-                continue
-            if match := re.match(r"ip nat inside source static (tcp|udp) (\S+) (\d+) (\S+) (\d+)", line):
-                nat_rules.append(NATRule(device=device.id, name=f"static-{number}", type="source",
-                    original_src=match.group(2), translated_src=match.group(4), protocol=match.group(1),
-                    original_port=int(match.group(3)), translated_port=int(match.group(5)), trace=self.trace(number, raw)))
-                continue
-            if match := re.match(r"ip nat inside source static (\S+) (\S+)", line):
-                nat_rules.append(NATRule(device=device.id, name=f"static-{number}", type="source",
-                    original_src=match.group(1), translated_src=match.group(2), trace=self.trace(number, raw)))
-                continue
-            if match := re.match(r"ip nat inside source (?:list|route-map) (\S+) interface (\S+) overload", line):
-                nat_rules.append(NATRule(device=device.id, name=f"overload-{match.group(1)}", type="source",
-                    original_src=match.group(1), translated_src=f"interface:{match.group(2)}", trace=self.trace(number, raw)))
-                continue
+            if line.startswith(("ip route", "ip nat ")):
+                entry = parse_forwarding(line, device.id, self.trace(number, raw))
+                if isinstance(entry, Route):
+                    routes.append(entry)
+                    continue
+                if isinstance(entry, NATRule):
+                    nat_rules.append(entry)
+                    continue
             if not current_acl and re.match(r"(?:\d+\s+)?(?:permit|deny)\s+", line):
                 unsupported.append(ParserWarning(device=device.id, line=number, config=line,
                     reason="ACL名のないルールです。所属ACLを確認してください", parser=self.parser_id))
@@ -198,23 +129,7 @@ class CiscoBaseParser(BaseConfigParser):
                 unsupported.append(ParserWarning(device=device.id, line=number, config=line,
                     reason="unsupported security statement", parser=self.parser_id))
 
-        counts = Counter((p.name, p.ip_version, p.sequence) for p in policies)
-        ambiguous = {(p.name, p.ip_version) for p in policies if counts[p.name, p.ip_version, p.sequence] > 1}
-        id_counts = Counter(p.id for p in policies)
-        for policy in policies:
-            if policy.unsupported_matches:
-                warnings.append(ParserWarning(device=device.id, line=policy.trace.line_start,
-                    config=policy.trace.raw_config, reason=policy.unsupported_matches[0], parser=self.parser_id))
-            if id_counts[policy.id] > 1:
-                policy.id += f":line-{policy.trace.line_start}"
-            if (policy.name, policy.ip_version) in ambiguous:
-                policy.confidence = Confidence.PARTIAL
-                policy.order = policy.trace.line_start
-                policy.unsupported_matches.append("ACL番号が重複し、適用順序を確定できません")
-                if counts[policy.name, policy.ip_version, policy.sequence] > 1:
-                    warnings.append(ParserWarning(device=device.id, line=policy.trace.line_start,
-                        config=policy.trace.raw_config, reason=f"ACL {policy.name} の番号 {policy.sequence} が重複しています。適用順序は未確定です",
-                        parser=self.parser_id))
+        check_sequences(policies, warnings, self.parser_id)
 
         segments: list[Segment] = []
         for vlan in vlans:
@@ -232,60 +147,9 @@ class CiscoBaseParser(BaseConfigParser):
             if (iface.addresses or iface.name in dhcp_interfaces) and not iface.segment_id:
                 iface.segment_id = f"{device.id}-{slug(iface.name)}"
                 segments.append(Segment(id=iface.segment_id, name=(iface.description or iface.name) + (" · DHCP / IP未確定" if iface.name in dhcp_interfaces and not iface.addresses else ""), type="interface", device=device.id, networks=interface_networks(iface.addresses), vrf=iface.vrf))
-        bound_policies: list[Policy] = []
-        for policy in policies:
-            matches = [(iface, direction) for iface in interfaces
-                       for direction, names in iface.acl_by_family.get(policy.ip_version, {}).items()
-                       if policy.name in names]
-            if not matches: bound_policies.append(policy); continue
-            for iface, direction in matches:
-                interface, segment_id = iface.name, iface.segment_id
-                item = policy.model_copy(deep=True)
-                item.interface, item.direction = interface, direction
-                item.chain_id = f"{direction}:{interface}:{item.name}"
-                if item.ip_version == 6:
-                    item.chain_id = "ipv6:" + item.chain_id
-                if len(matches) > 1: item.id = f"{policy.id}:{direction}:{interface}"
-                if segment_id and direction == "in": item.src_segments = [segment_id]
-                if segment_id and direction == "out": item.dst_segments = [segment_id]
-                bound_policies.append(item)
-        policies = bound_policies
+        policies = bind_acls(policies, interfaces)
         return CanonicalConfig(device=device, interfaces=interfaces, vlans=vlans, segments=segments,
             routes=routes, policies=policies, nat=nat_rules, warnings=warnings, unsupported=unsupported)
-
-    def _parse_acl_rule(self, device: str, acl: str, line: str, number: int, previous: int,
-                        standard: bool = False) -> Policy | None:
-        tokens = line.split(); pos = 0
-        sequence = previous + 10
-        if tokens and tokens[0].isdigit(): sequence = int(tokens[0]); pos += 1
-        if pos >= len(tokens) or tokens[pos] not in ("permit", "deny"): return None
-        action = tokens[pos]; pos += 1
-        policy = Policy(id=f"{device}:{acl}:{sequence}", device=device, name=acl,
-                        sequence=sequence, action=action, trace=self.trace(number, line))
-        try:
-            if not standard:
-                if pos >= len(tokens):
-                    raise ValueError("ACLのプロトコルが不足しています")
-                policy.protocol = [tokens[pos]]
-                pos += 1
-            src, pos = _acl_address(tokens, pos)
-            policy.src = [src]
-            if not standard:
-                policy.src_ports, pos = _acl_ports(tokens, pos, source=True)
-                dst, pos = _acl_address(tokens, pos)
-                policy.dst = [dst]
-                policy.dst_ports, pos = _acl_ports(tokens, pos)
-        except ValueError as exc:
-            # Keep the rule in order so a later permit cannot mask an incomplete deny.
-            policy.confidence = Confidence.PARTIAL
-            policy.unsupported_matches.append(str(exc))
-            return policy
-        remaining = [token for token in tokens[pos:] if token not in {"log", "log-input"}]
-        policy.states = ["established"] if "established" in remaining else []
-        if any(token != "established" for token in remaining):
-            policy.confidence = Confidence.PARTIAL
-        return policy
-
 
 @ParserRegistry.register
 class CiscoIOSParser(CiscoBaseParser):

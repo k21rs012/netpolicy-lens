@@ -2,92 +2,18 @@ from __future__ import annotations
 
 import ipaddress
 import re
-import shlex
 from collections import defaultdict
 
 from ..models import (
-    AddressObject, CanonicalConfig, Confidence, Device, Interface, NATRule,
+    AddressObject, CanonicalConfig, Confidence, Device, Interface,
     ParserCapabilities, ParserWarning, Policy, Route, RouteOption, Segment, ServiceObject,
     VLAN, Zone,
 )
 from .base import BaseConfigParser
 from .common import interface_networks, slug
 from .registry import ParserRegistry
-
-
-Command = tuple[int, str, str, bool]
-RuleKey = tuple[str, str, int]
-ChainKey = tuple[str, str]
-
-
-def _unquote(value: str) -> str:
-    return value.strip().strip("'").strip('"')
-
-
-def _tokens(value: str) -> list[str]:
-    try:
-        return shlex.split(value, posix=True)
-    except ValueError:
-        return value.split()
-
-
-def _configuration_commands(config: str) -> list[Command]:
-    """Normalize native brace output and ``show configuration commands``."""
-    commands: list[Command] = []
-    stack: list[list[str]] = []
-    for number, raw in enumerate(config.splitlines(), 1):
-        line = raw.strip()
-        if not line or line.startswith(("#", "//")):
-            continue
-        if line.startswith("set "):
-            commands.append((number, line, raw, False))
-            continue
-        while line.startswith("}"):
-            if stack:
-                stack.pop()
-            line = line[1:].strip()
-        if not line:
-            continue
-        if line.endswith("{"):
-            segment = _tokens(line[:-1].strip())
-            if segment:
-                stack.append(segment)
-                path = [token for part in stack for token in part]
-                commands.append((number, "set " + " ".join(path), raw, True))
-            continue
-        path = [token for part in stack for token in part]
-        commands.append((number, "set " + " ".join(path + _tokens(line)), raw, False))
-    return commands
-
-
-def _rule_path(line: str) -> tuple[str, str, int, str, bool] | None:
-    custom = re.match(
-        r"set firewall (?:(ipv4|ipv6) )?(name|ipv6-name) (\S+) rule (\d+)(?: (.+))?$", line
-    )
-    if custom:
-        family = custom.group(1) or ("ipv6" if custom.group(2) == "ipv6-name" else "ipv4")
-        return family, _unquote(custom.group(3)), int(custom.group(4)), custom.group(5) or "", False
-    base = re.match(
-        r"set firewall (?:(ipv4|ipv6) )?(forward|input|output) filter rule (\d+)(?: (.+))?$", line
-    )
-    if base:
-        return base.group(1) or "ipv4", f"base-{base.group(2)}", int(base.group(3)), base.group(4) or "", True
-    return None
-
-
-def _chain_path(line: str, setting: str) -> tuple[str, str, str] | None:
-    custom = re.match(
-        rf"set firewall (?:(ipv4|ipv6) )?(name|ipv6-name) (\S+) {setting} (.+)$", line
-    )
-    if custom:
-        family = custom.group(1) or ("ipv6" if custom.group(2) == "ipv6-name" else "ipv4")
-        return family, _unquote(custom.group(3)), _unquote(custom.group(4))
-    base = re.match(
-        rf"set firewall (?:(ipv4|ipv6) )?(forward|input|output) filter {setting} (.+)$", line
-    )
-    if base:
-        return base.group(1) or "ipv4", f"base-{base.group(2)}", _unquote(base.group(3))
-    return None
+from .vyos_commands import ChainKey, RuleKey, _chain_path, _configuration_commands, _rule_path, _unquote
+from .vyos_nat import build_nat_rules
 
 
 @ParserRegistry.register
@@ -526,46 +452,11 @@ class VyOSParser(BaseConfigParser):
         # Put applied rules first for diagnostics; retain definitions for jump targets.
         policies.sort(key=lambda rule: not rule.entrypoint)
 
-        nat_rules: list[NATRule] = []
-        for (kind, sequence), data in nat_data.items():
-            lines = nat_lines[(kind, sequence)]
-            translation = data.get("translation address")
-            source_port = data.get("source port", "")
-            destination_port = data.get("destination port", "")
-            inbound = data.get("inbound-interface name")
-            outbound = data.get("outbound-interface name")
-            inbound_group = data.get("inbound-interface group", "")
-            outbound_group = data.get("outbound-interface group", "")
-            address_hint = " ".join(filter(None, (data.get("source address"), data.get("destination address"))))
-            nat_rules.append(NATRule(
-                device=device_id, name=f"{kind}-{sequence}",
-                type="exclude" if data.get("exclude") else kind, stage=kind,
-                dynamic_port=kind == "source",
-                unsupported_matches=[*nat_unknown[(kind, sequence)],
-                    *([f"unresolved interface-group {inbound_group}"] if inbound_group and inbound_group not in interface_groups else []),
-                    *([f"unresolved interface-group {outbound_group}"] if outbound_group and outbound_group not in interface_groups else []),
-                    *(["unsupported translation port range"] if data.get("translation port") and not data["translation port"].isdigit() else [])],
-                original_src=data.get("source address", "any"),
-                original_dst=data.get("destination address", "any"),
-                translated_src=translation if kind == "source" else None,
-                translated_dst=translation if kind == "destination" else None,
-                protocol=data.get("protocol", "any"),
-                original_port=int(destination_port) if destination_port.isdigit() else None,
-                translated_port=int(data["translation port"]) if data.get("translation port", "").isdigit() else None,
-                sequence=sequence, source_ports=[source_port] if source_port else [],
-                destination_ports=[destination_port] if destination_port else [],
-                in_interfaces=interface_groups.get(inbound_group, []) or ([inbound] if inbound else []),
-                out_interfaces=interface_groups.get(outbound_group, []) or ([outbound] if outbound else []),
-                disabled=bool(data.get("disable")), ip_version=6 if ":" in address_hint else 4,
-                trace=self.trace(lines[0][0], "\n".join(item[1] for item in lines), lines[-1][0]),
-            ))
-
+        nat_rules = build_nat_rules(self, device_id, nat_data, nat_lines, nat_unknown, interface_groups)
         address_objects = [AddressObject(device=device_id, name=name, values=values)
                            for name, values in address_groups.items()]
         service_objects = [ServiceObject(device=device_id, name=name, protocol="tcp_udp", ports=values)
                            for name, values in port_groups.items()]
-        for nat_rule in nat_rules:
-            nat_rule.semantics_version = 1
         return CanonicalConfig(
             device=device, interfaces=list(interfaces.values()), vlans=vlans,
             segments=segments, zones=zones, routes=list(routes.values()),
