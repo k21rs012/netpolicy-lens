@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
 
-from app import main
+from app import dependencies, main
 from app.diff import compare_snapshots
 from app.parsers import ParserRegistry
 from app.sample import SAMPLES
@@ -31,10 +31,10 @@ def test_diff_highlights_new_allow_and_changed_rule():
 
 
 def test_diff_api_defaults_to_latest_pair(tmp_path):
-    main.store = SnapshotStore(str(tmp_path / "diff.db"))
+    dependencies.store = SnapshotStore(str(tmp_path / "diff.db"))
     before_raw, after_raw, before, after = versions()
-    before_id = main.store.create("before", [("cisco01.conf", before_raw, before)])
-    after_id = main.store.create("after", [("cisco01.conf", after_raw, after)])
+    before_id = dependencies.store.create("before", [("cisco01.conf", before_raw, before)])
+    after_id = dependencies.store.create("after", [("cisco01.conf", after_raw, after)])
     response = TestClient(main.app).get("/api/diff")
     assert response.status_code == 200
     data = response.json()
@@ -44,9 +44,9 @@ def test_diff_api_defaults_to_latest_pair(tmp_path):
 
 
 def test_diff_requires_distinct_snapshots(tmp_path):
-    main.store = SnapshotStore(str(tmp_path / "diff.db"))
+    dependencies.store = SnapshotStore(str(tmp_path / "diff.db"))
     raw, _, config, _ = versions()
-    snapshot_id = main.store.create("only", [("cisco01.conf", raw, config)])
+    snapshot_id = dependencies.store.create("only", [("cisco01.conf", raw, config)])
     response = TestClient(main.app).get(f"/api/diff?before={snapshot_id}&after={snapshot_id}")
     assert response.status_code == 422
 
@@ -68,7 +68,7 @@ def test_conditioned_diff_only_reports_affected_traffic():
 
 def test_diff_conditions_validate_and_match_matrix(tmp_path, monkeypatch):
     store = SnapshotStore(str(tmp_path / "conditions.db"))
-    monkeypatch.setattr(main, "store", store)
+    monkeypatch.setattr(dependencies, "store", store)
     raw, changed_raw, before, after = versions()
     store.create("before", [("cisco01.conf", raw, before)])
     after_id = store.create("after", [("cisco01.conf", changed_raw, after)])

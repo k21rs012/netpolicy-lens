@@ -1,5 +1,6 @@
 """Isolate even app.main's import-time store initialization from development DBs."""
 import os
+import pytest
 import tempfile
 from pathlib import Path
 
@@ -14,3 +15,13 @@ def pytest_unconfigure(config):
     else:
         os.environ["DATABASE_PATH"] = _previous_database
     _directory.cleanup()
+
+
+@pytest.fixture(autouse=True)
+def restore_api_resources(monkeypatch):
+    """Keep direct store assignments and cached snapshots local to one test."""
+    from app import dependencies
+    from app.response_cache import ResponseCache
+
+    monkeypatch.setattr(dependencies, "store", dependencies.store)
+    monkeypatch.setattr(dependencies, "matrix_cache", ResponseCache())

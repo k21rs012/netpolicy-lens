@@ -215,10 +215,10 @@ set security nat static rule-set IN rule WEB then static-nat prefix 10.0.9.0/24
 
 def test_api_returns_original_evaluation_and_output_packets(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
-    from app import main
+    from app import dependencies, main
     from app.storage import SnapshotStore
     store = SnapshotStore(str(tmp_path / "nat.db"))
-    monkeypatch.setattr(main, "store", store)
+    monkeypatch.setattr(dependencies, "store", store)
     store.create("nat", [(c.device.source_file, "", c) for c in public_path()])
     response = TestClient(main.app).get("/api/reachability", params=dict(src="r0-in", dst="public", protocol="tcp", port=8443,
         source_port=12345, source_ip="10.0.1.10", destination_ip="203.0.113.10"))

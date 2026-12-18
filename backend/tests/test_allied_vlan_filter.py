@@ -177,10 +177,10 @@ def test_unbound_vlan_does_not_inherit_guest_acl():
 
 def test_import_preview_matrix_and_icmp_api(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
-    from app import main
+    from app import dependencies, main
     from app.storage import SnapshotStore
 
-    monkeypatch.setattr(main, "store", SnapshotStore(str(tmp_path / "allied.db")))
+    monkeypatch.setattr(dependencies, "store", SnapshotStore(str(tmp_path / "allied.db")))
     client = TestClient(main.app)
     files = {"files": ("synthetic-allied.conf", CONFIG, "text/plain")}
     preview = client.post("/api/configs/preview", files=files)

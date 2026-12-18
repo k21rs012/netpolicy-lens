@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from app import main
+from app import dependencies, main
 from app.storage import SnapshotStore
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -15,20 +15,20 @@ spec.loader.exec_module(lab)
 
 @pytest.mark.parametrize('scenario', sorted(path.name for path in lab.SCENARIOS.iterdir() if path.is_dir()))
 def test_authored_contract(scenario, tmp_path, monkeypatch):
-    monkeypatch.setattr(main, 'store', SnapshotStore(str(tmp_path / 'acceptance.db')))
+    monkeypatch.setattr(dependencies, 'store', SnapshotStore(str(tmp_path / 'acceptance.db')))
     result = lab.validate_scenario(TestClient(main.app), lab.SCENARIOS / scenario)
     assert result['status'] == 'passed'
 
 
 def test_native_routeros_exports_match_recorded_packet_observations(tmp_path, monkeypatch):
     # This replays captured evidence; it does not boot a VM during pytest.
-    monkeypatch.setattr(main, 'store', SnapshotStore(str(tmp_path / 'native.db')))
+    monkeypatch.setattr(dependencies, 'store', SnapshotStore(str(tmp_path / 'native.db')))
     result = lab.validate_native(TestClient(main.app), ROOT / 'lab/evidence/routeros')
     assert result['native_checks'] == 6
 
 
 def test_native_dual_stack_ecmp_exports_match_all_recorded_flows(tmp_path, monkeypatch):
-    monkeypatch.setattr(main, 'store', SnapshotStore(str(tmp_path / 'ecmp.db')))
+    monkeypatch.setattr(dependencies, 'store', SnapshotStore(str(tmp_path / 'ecmp.db')))
     result = lab.validate_native_ecmp(TestClient(main.app), ROOT / 'lab/evidence/routeros-ecmp')
     assert result['native_checks'] == 8
     assert result['flow_checks'] == 256
@@ -50,6 +50,6 @@ def test_native_ecmp_rejects_inconsistent_evidence(damage, tmp_path, monkeypatch
     else:
         native['checks'][0]['flows'][0]['handshake'] = False
     report.write_text(json.dumps(native))
-    monkeypatch.setattr(main, 'store', SnapshotStore(str(tmp_path / 'ecmp.db')))
+    monkeypatch.setattr(dependencies, 'store', SnapshotStore(str(tmp_path / 'ecmp.db')))
     with pytest.raises(AssertionError):
         lab.validate_native_ecmp(TestClient(main.app), evidence)

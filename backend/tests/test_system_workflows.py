@@ -4,7 +4,7 @@ import json
 import zipfile
 import pytest
 from fastapi.testclient import TestClient
-from app import main
+from app import dependencies, main
 from app.models import Route
 from app.reachability import analyze_reachability
 from app.sample import SAMPLES
@@ -33,7 +33,7 @@ def test_invalid_explicit_gateway_does_not_crash_path_evaluation():
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    monkeypatch.setattr(main, 'store', SnapshotStore(str(tmp_path / 'workflow.db')))
+    monkeypatch.setattr(dependencies, 'store', SnapshotStore(str(tmp_path / 'workflow.db')))
     return TestClient(main.app)
 
 
@@ -51,7 +51,7 @@ def test_zip_import_persistence_matrix_path_diff_export(client, monkeypatch):
     assert imported.status_code == 200
     before = imported.json()['snapshot_id']
     assert len(imported.json()['errors']) == 1
-    monkeypatch.setattr(main, 'store', SnapshotStore(str(main.store.path)))
+    monkeypatch.setattr(dependencies, 'store', SnapshotStore(str(dependencies.store.path)))
     assert client.get('/api/devices').json()['items'][0]['site'] == 'Test'
     for endpoint in ('/api/devices/cisco01', '/api/policies', '/api/parser/debug', '/api/parser/warnings', '/api/topology', '/api/matrix'):
         response = client.get(endpoint, params={'snapshot_id': before})

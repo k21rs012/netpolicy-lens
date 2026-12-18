@@ -1,6 +1,6 @@
 import pytest
 from fastapi.testclient import TestClient
-from app import main
+from app import dependencies, main
 from app.models import NATRule, Trace
 from app.nat_pipeline import apply_nat_stage
 from app.parsers import ParserRegistry
@@ -127,7 +127,7 @@ def test_old_supported_model_requests_reimport_but_unsupported_os_does_not():
 
 
 def test_api_import_reimport_persistence_and_matrix(tmp_path, monkeypatch):
-    monkeypatch.setattr(main, 'store', SnapshotStore(str(tmp_path / 'rtx.db')))
+    monkeypatch.setattr(dependencies, 'store', SnapshotStore(str(tmp_path / 'rtx.db')))
     client = TestClient(main.app)
     snapshots = []
     for _ in range(2):

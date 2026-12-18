@@ -1,7 +1,7 @@
 import sqlite3
 import pytest
 from fastapi.testclient import TestClient
-from app import main
+from app import dependencies, main
 from app.storage import SnapshotStore
 from test_scale import synthetic
 
@@ -13,7 +13,7 @@ def setup(tmp_path, monkeypatch):
     first = store.create('before', [('before.conf', '', cfg)])
     cfg.policies[0].action = 'deny'
     second = store.create('after', [('after.conf', '', cfg)])
-    monkeypatch.setattr(main, 'store', store)
+    monkeypatch.setattr(dependencies, 'store', store)
     return TestClient(main.app), store, first, second
 
 

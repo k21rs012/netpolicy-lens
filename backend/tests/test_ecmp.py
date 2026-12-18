@@ -1,7 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from app import main, path_traversal
+from app import dependencies, main, path_traversal
 from app.matrix_query import build_query_matrix
 from app.models import CanonicalConfig, Device, Interface, NATRule, Policy, Route, Segment
 from app.parsers import ParserRegistry
@@ -154,7 +154,7 @@ def test_vyos_per_gateway_distance_and_disable(vrf, version):
 
 def test_api_serializes_all_paths(tmp_path, monkeypatch):
     store = SnapshotStore(str(tmp_path / 'ecmp.db'))
-    monkeypatch.setattr(main, 'store', store)
+    monkeypatch.setattr(dependencies, 'store', store)
     configs = diamond()
     snapshot = store.create('ecmp', [(c.device.source_file, '', c) for c in configs])
     response = TestClient(main.app).get('/api/reachability', params={

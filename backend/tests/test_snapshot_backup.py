@@ -2,7 +2,7 @@ import json
 import sqlite3
 import pytest
 from fastapi.testclient import TestClient
-from app import main
+from app import dependencies, main
 from app.parsers import ParserRegistry
 from app.sample import SAMPLES
 from app.snapshot_backup import checksum
@@ -14,7 +14,7 @@ def saved(tmp_path, monkeypatch):
     store = SnapshotStore(str(tmp_path / 'backup.db'))
     items = [(name, raw, ParserRegistry.parse(raw, name)[0]) for name, raw in SAMPLES.items()]
     snapshot_id = store.create('移行元', items, parser_version='original-parser')
-    monkeypatch.setattr(main, 'store', store)
+    monkeypatch.setattr(dependencies, 'store', store)
     return TestClient(main.app), store, snapshot_id
 
 
@@ -84,7 +84,7 @@ def test_corruption_limits_and_invalid_name(saved, monkeypatch):
     data = client.get(f'/api/snapshots/{original}/backup').json()
     assert upload(client, data, name='  ').status_code == 422
     assert upload(client, data, name='a' * 129).status_code == 422
-    monkeypatch.setattr(main, 'MAX_BACKUP_BYTES', 10)
+    monkeypatch.setattr(dependencies, 'MAX_BACKUP_BYTES', 10)
     assert upload(client, data).status_code == 413
     assert len(store.list()) == 1
     assert client.get('/api/snapshots/missing/backup').status_code == 404

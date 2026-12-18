@@ -3,13 +3,13 @@ import json
 
 from fastapi.testclient import TestClient
 
-from app import main
+from app import dependencies, main
 from app.sample import SAMPLES
 from app.storage import SnapshotStore
 
 
 def test_sample_end_to_end(tmp_path: Path):
-    main.store = SnapshotStore(str(tmp_path / "test.db"))
+    dependencies.store = SnapshotStore(str(tmp_path / "test.db"))
     client = TestClient(main.app)
     response = client.post("/api/sample/load")
     assert response.status_code == 200
@@ -22,7 +22,7 @@ def test_sample_end_to_end(tmp_path: Path):
 
 
 def test_capabilities_include_phase_two_firewalls(tmp_path: Path):
-    main.store = SnapshotStore(str(tmp_path / "test.db"))
+    dependencies.store = SnapshotStore(str(tmp_path / "test.db"))
     data = TestClient(main.app).get("/api/parser/capabilities").json()
     assert any(c["parser_id"] == "yamaha_rtx" and c["status"] == "available" for c in data)
     assert any(c["parser_id"] == "fortinet_fortios" and c["status"] == "available" for c in data)
@@ -36,7 +36,7 @@ def test_capabilities_include_phase_two_firewalls(tmp_path: Path):
 
 
 def test_import_multiple_pasted_device_configs_as_one_snapshot(tmp_path: Path):
-    main.store = SnapshotStore(str(tmp_path / "pasted.db"))
+    dependencies.store = SnapshotStore(str(tmp_path / "pasted.db"))
     client = TestClient(main.app)
     response = client.post(
         "/api/configs/import",
@@ -54,7 +54,7 @@ def test_import_multiple_pasted_device_configs_as_one_snapshot(tmp_path: Path):
 
 
 def test_preview_and_per_file_parser_override(tmp_path: Path):
-    main.store = SnapshotStore(str(tmp_path / "preview.db"))
+    dependencies.store = SnapshotStore(str(tmp_path / "preview.db"))
     client = TestClient(main.app)
     files = [
         ("files", ("known.conf", SAMPLES["cisco01.conf"], "text/plain")),
@@ -79,7 +79,7 @@ def test_preview_and_per_file_parser_override(tmp_path: Path):
 
 
 def test_import_reports_partial_failures_without_dropping_success(tmp_path: Path):
-    main.store = SnapshotStore(str(tmp_path / "partial.db"))
+    dependencies.store = SnapshotStore(str(tmp_path / "partial.db"))
     response = TestClient(main.app).post(
         "/api/configs/import",
         files=[
@@ -99,13 +99,13 @@ def test_import_rejects_invalid_zip_and_oversized_upload(monkeypatch):
     invalid = client.post("/api/configs/preview", files=[("files", ("bad.zip", b"not-a-zip", "application/zip"))])
     assert invalid.status_code == 422
 
-    monkeypatch.setattr(main, "MAX_UPLOAD_BYTES", 4)
+    monkeypatch.setattr(dependencies, "MAX_UPLOAD_BYTES", 4)
     oversized = client.post("/api/configs/preview", files=[("files", ("large.conf", b"12345", "text/plain"))])
     assert oversized.status_code == 413
 
 
 def test_reachability_rejects_invalid_family_and_ports(tmp_path: Path):
-    main.store = SnapshotStore(str(tmp_path / "validation.db"))
+    dependencies.store = SnapshotStore(str(tmp_path / "validation.db"))
     client = TestClient(main.app)
 
     assert client.get("/api/reachability?src=a&dst=b&ip_version=5").status_code == 422

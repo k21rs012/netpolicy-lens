@@ -1,6 +1,6 @@
 import pytest
 from fastapi.testclient import TestClient
-from app import main
+from app import dependencies, main
 from app.analysis_context import AnalysisContext
 from app.analyzer import build_matrix, effective_policies
 from app.matrix_query import build_query_matrix
@@ -23,7 +23,7 @@ def test_window_union_equals_full_and_single_cell(protocol, tmp_path, monkeypatc
     cfgs = synthetic(3)
     store = SnapshotStore(str(tmp_path / 'scale.db'))
     sid = store.create('scale', [(c.device.source_file, '', c) for c in cfgs])
-    monkeypatch.setattr(main, 'store', store)
+    monkeypatch.setattr(dependencies, 'store', store)
     client = TestClient(main.app)
     query = {'protocol': protocol} if protocol else {}
     full = client.get('/api/matrix', params=query).json()
@@ -50,7 +50,7 @@ def test_window_bounds_and_latest_snapshot_cache(tmp_path, monkeypatch):
     store = SnapshotStore(str(tmp_path / 'scale.db'))
     cfg = synthetic(1)[0]
     old = store.create('old', [('a', '', cfg)])
-    monkeypatch.setattr(main, 'store', store)
+    monkeypatch.setattr(dependencies, 'store', store)
     client = TestClient(main.app)
     before = client.get('/api/matrix?limit=25').json()
     assert before['window']['complete']

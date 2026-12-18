@@ -110,9 +110,9 @@ def test_local_vrf_addresses_remain_separate():
 
 def test_api_import_local_trace(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
-    from app import main
+    from app import dependencies, main
     from app.storage import SnapshotStore
-    monkeypatch.setattr(main, 'store', SnapshotStore(str(tmp_path / 'local.db')))
+    monkeypatch.setattr(dependencies, 'store', SnapshotStore(str(tmp_path / 'local.db')))
     client = TestClient(main.app)
     raw = BASE + 'set firewall ipv4 input filter default-action drop\n'
     response = client.post('/api/configs/import', files=[('files', ('local.set', raw, 'text/plain'))])

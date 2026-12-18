@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
 
-from app import main
+from app import dependencies, main
 from app.parsers import ParserRegistry
 from app.sample import SAMPLES
 from app.storage import SnapshotStore
@@ -41,8 +41,8 @@ def test_no_route_is_explicit():
 
 
 def test_topology_and_reachability_api(tmp_path):
-    main.store = SnapshotStore(str(tmp_path / "topology.db")); configs = sample_configs()
-    snapshot_id = main.store.create("topology", [(x.device.source_file, SAMPLES[x.device.source_file], x) for x in configs])
+    dependencies.store = SnapshotStore(str(tmp_path / "topology.db")); configs = sample_configs()
+    snapshot_id = dependencies.store.create("topology", [(x.device.source_file, SAMPLES[x.device.source_file], x) for x in configs])
     client = TestClient(main.app)
     topology = client.get(f"/api/topology?snapshot_id={snapshot_id}")
     assert topology.status_code == 200 and topology.json()["summary"]["devices"] == 2

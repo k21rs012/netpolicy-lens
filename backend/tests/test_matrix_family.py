@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from app import main
+from app import dependencies, main
 from app.storage import SnapshotStore
 
 LAB = Path(__file__).resolve().parents[2] / 'lab/scenarios'
@@ -10,7 +10,7 @@ LAB = Path(__file__).resolve().parents[2] / 'lab/scenarios'
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    monkeypatch.setattr(main, 'store', SnapshotStore(str(tmp_path / 'family.db')))
+    monkeypatch.setattr(dependencies, 'store', SnapshotStore(str(tmp_path / 'family.db')))
     return TestClient(main.app)
 
 

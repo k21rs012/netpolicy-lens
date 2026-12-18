@@ -2,7 +2,7 @@ import sqlite3
 
 from fastapi.testclient import TestClient
 
-from app import main
+from app import dependencies, main
 from app.models import ParserWarning
 from app.parsers import ParserRegistry
 from app.sample import SAMPLES
@@ -42,7 +42,7 @@ def test_snapshot_masks_raw_trace_and_warning_and_exposes_warning_api(tmp_path):
         assert secret not in raw_saved + canonical
     assert raw_saved.count("<masked>") == 1
 
-    main.store = store
+    dependencies.store = store
     response = TestClient(main.app).get(f"/api/parser/warnings?snapshot_id={snapshot_id}")
     assert response.status_code == 200
     assert response.json()["count"] == 1

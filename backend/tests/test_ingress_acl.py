@@ -1,6 +1,6 @@
 import pytest
 from fastapi.testclient import TestClient
-from app import main
+from app import dependencies, main
 from app.flow import FlowInputError, create_flow
 from app.models import Segment
 from app.parsers import ParserRegistry
@@ -46,7 +46,7 @@ def test_nat_unresolved_cannot_hide_input_acl_or_become_end_to_end_allow():
 
 @pytest.mark.parametrize('source,expected', [('198.51.100.9','DENY'), ('198.51.100.10','ALLOW'), ('203.0.113.10','DENY')])
 def test_real_api_observes_first_match_and_implicit_deny(tmp_path, monkeypatch, source, expected):
-    monkeypatch.setattr(main, 'store', SnapshotStore(str(tmp_path/'entry.db')))
+    monkeypatch.setattr(dependencies, 'store', SnapshotStore(str(tmp_path/'entry.db')))
     client = TestClient(main.app)
     response = client.post('/api/configs/import', files={'files':('entry.conf', RAW)})
     assert response.status_code == 200

@@ -1,7 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from app import main
+from app import dependencies, main
 from app.matrix_query import build_query_matrix
 from app.models import CanonicalConfig, Device, Segment
 from app.parsers import ParserRegistry
@@ -124,7 +124,7 @@ def client(tmp_path, monkeypatch):
     store = SnapshotStore(str(tmp_path / 'matrix.db'))
     cfg = config_with_policies(policy(10, 'permit', port='400-500'))
     store.create('matrix', [('test.conf', 'synthetic fixture', cfg)])
-    monkeypatch.setattr(main, 'store', store)
+    monkeypatch.setattr(dependencies, 'store', store)
     return TestClient(main.app)
 
 

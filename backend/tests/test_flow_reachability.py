@@ -124,11 +124,11 @@ def test_nat_translation_reaches_next_hop_with_local_interface_binding():
 
 def test_api_returns_flow_and_validates_ip_inputs(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
-    from app import main
+    from app import dependencies, main
     from app.storage import SnapshotStore
 
     store = SnapshotStore(str(tmp_path / "flow.db"))
-    monkeypatch.setattr(main, "store", store)
+    monkeypatch.setattr(dependencies, "store", store)
     store.create("flow", [(config.device.source_file, "", config) for config in network_path()])
     client = TestClient(main.app)
     params = dict(src="r0-in", dst="r2-out", protocol="tcp", port=443, source_port=12345,
