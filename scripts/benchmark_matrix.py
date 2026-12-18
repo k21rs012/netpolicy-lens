@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import sys
 import time
+import resource
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'backend'))
 from app.analyzer import build_matrix
@@ -45,6 +46,7 @@ def main():
         start = time.perf_counter()
         result = operation()
         print(json.dumps({'devices': args.devices, 'segments': args.devices * 2, 'operation': name,
+                          'peak_rss_bytes': resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * (1 if sys.platform == 'darwin' else 1024),
                           'seconds': round(time.perf_counter() - start, 4),
                           'cells': len(result) if isinstance(result, list) else None}), flush=True)
 
