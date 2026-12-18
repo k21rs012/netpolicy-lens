@@ -7,7 +7,10 @@ import json
 from pathlib import Path
 import sys
 import time
-import resource
+try:
+    import resource
+except ImportError:  # Optional on platforms without process RSS counters.
+    resource = None
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'backend'))
 from app.analyzer import build_matrix
@@ -24,6 +27,13 @@ def synthetic(count):
         policies=[Policy(id=f'p{i}', device=f'd{i}', name='permit', sequence=1,
                          direction='zone', src=['any'], dst=['any'], action='permit')],
     ) for i in range(count)]
+
+
+def peak_rss_bytes():
+    if resource is None:
+        return None
+    value = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return value if sys.platform == "darwin" else value * 1024
 
 
 def main():
@@ -46,7 +56,7 @@ def main():
         start = time.perf_counter()
         result = operation()
         print(json.dumps({'devices': args.devices, 'segments': args.devices * 2, 'operation': name,
-                          'peak_rss_bytes': resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * (1 if sys.platform == 'darwin' else 1024),
+                          'peak_rss_bytes': peak_rss_bytes(),
                           'seconds': round(time.perf_counter() - start, 4),
                           'cells': len(result) if isinstance(result, list) else None}), flush=True)
 

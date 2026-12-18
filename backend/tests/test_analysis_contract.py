@@ -41,5 +41,7 @@ def test_analysis_contract(directory):
             assert query["path"]["result"] == case[key]
             assert query["matrix"][0]["result"] == case.get("matrix_" + key, case[key])
     diff = actual["diff"]
-    assert diff["summary"]["network_changes"] == len(diff["network"])
+    expected_changes = 2 if directory.name in {"fortios", "routeros-ecmp"} else 1
+    assert diff["summary"]["changed_rules"] == expected_changes
+    assert diff["summary"]["network_changes"] == len(diff["network"]) == 0
     assert all(row["before"] != row["after"] for row in diff["network"] + diff["policies"])

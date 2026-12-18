@@ -3,6 +3,7 @@ from __future__ import annotations
 import ipaddress
 
 from .flow import create_flow
+from .networks import segment_networks
 from .ingress_acl import evaluate_ingress_acl
 from .analysis_context import AnalysisContext
 from .models import CanonicalConfig
@@ -40,7 +41,8 @@ def analyze_reachability(
     if source not in segment_map or destination not in segment_map:
         raise ValueError("Segment not found")
     flow = create_flow(segment_map[source], segment_map[destination], protocol, port,
-                       state, source_port, ip_version, source_ip, destination_ip, icmp_type, source_mode=source_mode)
+                       state, source_port, ip_version, source_ip, destination_ip, icmp_type, source_mode=source_mode,
+                       networks=context.networks if context else segment_networks)
     ip_version = flow.current.ip_version
     base.update(flow=flow, ip_version=ip_version, icmp_type=icmp_type, source_mode=source_mode)
     if source_mode == "ingress":
@@ -60,17 +62,18 @@ def analyze_reachability(
                       and str(ipaddress.ip_network(destination_ip)) in s.networks), None)
         if local:
             destination = local.id
-    has_nat = any(not r.disabled for c in configs for r in c.nat)
+    has_nat = context.has_nat if context else any(not r.disabled for c in configs for r in c.nat)
     if source == destination and segment_map[source].type == "local":
         return _result(**base, result="UNKNOWN", route_reason="機器内のループバック通信は評価対象外です")
     if source == destination and not has_nat and source_mode == "segment":
         return _result(**base, result="SAME_SEGMENT", path=[segment_node(source)])
 
-    families = {ipaddress.ip_network(value).version for value in (
-        *flow.current.source_addresses, *flow.current.destination_addresses
-    )}
-    if ip_version is None and len(families) > 1:
-        return _result(**base, result="UNKNOWN", route_reason="複数のIP familyがあります。ip_versionを指定してください")
+    if ip_version is None:
+        families = {ipaddress.ip_network(value).version for value in (
+            *flow.current.source_addresses, *flow.current.destination_addresses
+        )}
+        if len(families) > 1:
+            return _result(**base, result="UNKNOWN", route_reason="複数のIP familyがあります。ip_versionを指定してください")
 
     traced = trace_destination_ranges(configs, source, destination, flow, topology, assume_session, context=context)
     return _result(**{**base, **traced})

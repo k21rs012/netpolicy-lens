@@ -4,9 +4,13 @@ from fastapi import HTTPException
 from .. import dependencies as deps
 
 
-def configs(snapshot_id: str | None):
+def resolve_snapshot(snapshot_id: str | None) -> str | None:
     resolved = snapshot_id or deps.store.latest_id()
-    if not resolved: return [], None
-    if deps.store.get(resolved) is None:
+    if resolved and deps.store.get(resolved) is None:
         raise HTTPException(404, "Snapshot not found")
-    return deps.store.load(resolved), resolved
+    return resolved
+
+
+def configs(snapshot_id: str | None):
+    resolved = resolve_snapshot(snapshot_id)
+    return (deps.store.load(resolved) if resolved else []), resolved

@@ -330,8 +330,14 @@ SnapshotStore → マスク済みconfig・Canonical ModelをSQLiteへ保存
 | `backend/app/path_topology.py` / `path_results.py` | 接続候補の照合・経路とMatrixの判定集約 |
 | `backend/app/routing.py` / `policy_engine.py` / `nat_pipeline.py` | 経路候補、Policy、NATの評価 |
 | `backend/app/reachability_models.py` | APIに返す経路・通信情報の型 |
-| `backend/app/storage.py` / `main.py` | SQLite保存・API |
+| `backend/app/main.py` / `api/` | FastAPIの初期化・機能別ルーター |
+| `backend/app/services/` / `dependencies.py` / `storage.py` | 取り込み、Snapshot解決、Matrixの取得・キャッシュ、SQLite保存 |
+| `backend/app/analysis_context.py` / `networks.py` | リクエスト内で共有するトポロジーとIPネットワークの変換 |
 | `frontend/src/` | React画面・APIクライアント・テーマ |
+| `frontend/src/hooks/` / `components/` | 画面状態・通信処理と表示部品 |
+| `frontend/src/styles.css` / `styles/` / `theme.css` | 読込順、共通変数・画面別スタイル、テーマ上書き |
+
+[開発時の変更箇所と回帰確認](docs/refactoring.md) にAPI・判定・画面の変更手順と計測条件をまとめています。
 
 Parserを追加する場合は、`BaseConfigParser` を実装し、`parser_id`、`ParserCapabilities`、`detect()`、`parse()` を定義します。`@ParserRegistry.register` を付け、`parsers/__init__.py` でimportし、fixture・契約テスト・Golden Testを追加してください。共通モデルに既存の意味を表現できる場合は、AnalyzerやUIの変更は原則不要です。新たな処理順や条件を扱う場合は評価側の対応も必要です。
 

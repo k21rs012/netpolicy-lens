@@ -1,11 +1,10 @@
 from __future__ import annotations
 
 import ipaddress
+from collections.abc import Callable
 
 from .models import Segment
 from .reachability_models import FlowState, Packet
-
-
 from .networks import IPNetwork, segment_networks
 
 IPAddress = ipaddress.IPv4Address | ipaddress.IPv6Address
@@ -21,6 +20,7 @@ def create_flow(
     source_ip: str | None = None, destination_ip: str | None = None,
     icmp_type: int | None = None,
     *, source_mode: str = "segment",
+    networks: Callable[[Segment], list[IPNetwork]] = segment_networks,
 ) -> FlowState:
     if source_mode not in {"segment", "ingress"}:
         raise FlowInputError("source_mode must be segment or ingress")
@@ -29,7 +29,7 @@ def create_flow(
 
     if icmp_type is not None and (not 0 <= icmp_type <= 255 or protocol not in {"icmp", "icmpv6"}):
         raise FlowInputError("icmp_type requires ICMP and a value between 0 and 255")
-    source_networks, destination_networks = segment_networks(source), segment_networks(destination)
+    source_networks, destination_networks = networks(source), networks(destination)
     family = ip_version
     addresses: list[IPAddress | None] = []
     for value, candidates, label in (

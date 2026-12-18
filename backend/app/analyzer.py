@@ -108,9 +108,12 @@ def build_matrix(configs: list[CanonicalConfig], source_ids: list[str] | None = 
                 if not (p.direction == "unknown" and cfg.device.network_os in DEFINITION_ONLY_NETWORK_OSES)]
     policies = sorted((p for p in policies if p.enabled),
                       key=lambda p: (p.device, policy_chain_key(p), policy_order(p)))
+    device_segments: dict[str, list[str]] = {}
+    for segment in segments:
+        device_segments.setdefault(segment.device, []).append(segment.id)
     by_source: dict[str, list[Policy]] = {}
     for policy in policies:
-        keys = policy.src_segments or [s.id for s in segments if s.device == policy.device]
+        keys = policy.src_segments or device_segments.get(policy.device, [])
         for key in keys:
             by_source.setdefault(key, []).append(policy)
     source_set = set(source_ids) if source_ids is not None else None
@@ -123,6 +126,9 @@ def build_matrix(configs: list[CanonicalConfig], source_ids: list[str] | None = 
             if src.id == dst.id:
                 cells.append(MatrixCell(source=src.id, destination=dst.id, result="SAME_SEGMENT")); continue
             matching = effective_policies(by_source.get(src.id, []), src, dst, ordered=True)
+            if not matching:
+                cells.append(MatrixCell(source=src.id, destination=dst.id, result="UNKNOWN"))
+                continue
             allowed = [label for policy, _, labels in matching if policy.action == "permit" for label in labels]
             denied = [label for policy, _, labels in matching if policy.action in ("deny", "reject", "restrict") for label in labels]
             # A deny in any applied chain overrides a permit for that same

@@ -3,7 +3,7 @@ from __future__ import annotations
 from fastapi import HTTPException
 from fastapi.encoders import jsonable_encoder
 from ..matrix_query import MatrixQuery, normalize_query
-from .snapshots import configs
+from .snapshots import resolve_snapshot
 from .. import dependencies as deps
 
 
@@ -19,16 +19,14 @@ def matrix_data(snapshot_id: str | None, protocol: str | None, port: int | None,
                 *, ip_version: int | None = None, limit: int | None = None, source_ids: list[str] | None = None,
                 destination_ids: list[str] | None = None):
     query = validated_query(protocol, port, ip_version)
-    resolved = snapshot_id or deps.store.latest_id()
+    resolved = resolve_snapshot(snapshot_id)
     windowed = limit is not None or source_ids is not None or destination_ids is not None
     cache_key = (deps.store, resolved, query, limit, source, destination,
                  tuple(source_ids) if source_ids is not None else None,
                  tuple(destination_ids) if destination_ids is not None else None)
-    if resolved is not None and deps.store.get(resolved) is None:
-        raise HTTPException(404, "Snapshot not found")
     if windowed and resolved is not None and (cached := deps.matrix_cache.get(cache_key)) is not None:
         return cached
-    cfgs, resolved = configs(resolved)
+    cfgs = deps.store.load(resolved) if resolved else []
     segments = [s for c in cfgs for s in c.segments]
     ids = [s.id for s in segments]
     if source is not None:

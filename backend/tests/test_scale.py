@@ -130,3 +130,21 @@ def test_window_evaluates_only_requested_pairs(monkeypatch):
     monkeypatch.setattr(query, 'analyze_reachability', spy)
     query.build_query_matrix(synthetic(), 'tcp', 443, source_ids=['d19-0'], destination_ids=['d18-0'])
     assert len(calls) == 1
+
+
+def test_address_parsing_is_lazy_and_scoped_to_each_matrix(monkeypatch):
+    from app import analysis_context
+
+    parsed = []
+    original = analysis_context.segment_networks
+
+    def record(segment):
+        parsed.append(segment.id)
+        return original(segment)
+
+    monkeypatch.setattr(analysis_context, "segment_networks", record)
+    configs = synthetic(10)
+    for _ in range(2):
+        ids = ["d0-0", "d1-0"]
+        build_query_matrix(configs, None, 443, source_ids=ids, destination_ids=ids)
+    assert sorted(parsed) == ["d0-0", "d0-0", "d1-0", "d1-0"]
