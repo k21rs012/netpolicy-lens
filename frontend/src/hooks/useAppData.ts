@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { api } from "../api";
-import type { Capability, Device, MatrixData, Policy, Snapshot } from "../types";
+import type { Capability, Device, DeviceDetail, MatrixData, Policy, Snapshot } from "../types";
 
 
 const EMPTY_MATRIX: MatrixData = { snapshot_id: null, segments: [], cells: [] };
@@ -12,7 +12,7 @@ export function useAppData(activePage = "matrix") {
   const [devices, setDevices] = useState<Device[]>([]);
   const [policies, setPolicies] = useState<Policy[]>([]);
   const [capabilities, setCapabilities] = useState<Capability[]>([]);
-  const [debug, setDebug] = useState<any[]>([]);
+  const [debug, setDebug] = useState<DeviceDetail[]>([]);
   const [debugLoading, setDebugLoading] = useState(false);
   const [debugError, setDebugError] = useState("");
   const [snapshots, setSnapshots] = useState<Snapshot[]>([]);

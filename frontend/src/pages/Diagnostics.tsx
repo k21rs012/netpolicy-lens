@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Activity, Check, ChevronRight, Download, FileCode2, ShieldCheck } from "lucide-react";
 
-import type { Capability } from "../types";
+import type { Capability, DeviceDetail } from "../types";
 
 
 
@@ -69,7 +69,7 @@ export function Capabilities({ items }: { items: Capability[] }) {
   );
 }
 
-export function Debug({ data }: { data: any[] }) {
+export function Debug({ data }: { data: DeviceDetail[] }) {
   const [selected, setSelected] = useState(0);
   const download = () => {
     const item = data[selected];

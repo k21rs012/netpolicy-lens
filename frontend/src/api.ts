@@ -1,5 +1,7 @@
 import type {
   Capability,
+  ImportPreview,
+  ImportResult,
   Device,
   DeviceDetail,
   DiffData,
@@ -59,8 +61,8 @@ export const api = {
     const response = await fetch(`/api/snapshots/${encodeURIComponent(id)}`, { method: "DELETE" });
     if (!response.ok) throw new Error(await response.text());
   },
-  debug: (signal?: AbortSignal, snapshotId = "") => json<any>(snapshotUrl("/api/parser/debug", snapshotId), { signal }),
-  sample: () => json<any>("/api/sample/load", { method: "POST" }),
+  debug: (signal?: AbortSignal, snapshotId = "") => json<{ items: DeviceDetail[] }>(snapshotUrl("/api/parser/debug", snapshotId), { signal }),
+  sample: () => json<{ snapshot_id: string; imported: number }>("/api/sample/load", { method: "POST" }),
   diff: (before: string, after: string, protocol = "", port = "", signal?: AbortSignal, ipVersion = "") =>
     json<DiffData>(
       `/api/diff?before=${encodeURIComponent(before)}&after=${encodeURIComponent(after)}${protocol ? `&protocol=${encodeURIComponent(protocol)}` : ""}${port !== "" ? `&port=${encodeURIComponent(port)}` : ""}${ipVersion ? `&ip_version=${ipVersion}` : ""}`,
@@ -88,7 +90,7 @@ export const api = {
   previewConfigs: (files: File[]) => {
     const form = new FormData();
     files.forEach((f) => form.append("files", f));
-    return json<any>("/api/configs/preview", { method: "POST", body: form });
+    return json<{ items: ImportPreview[] }>("/api/configs/preview", { method: "POST", body: form });
   },
   importConfigs: (
     files: File[],
@@ -101,6 +103,6 @@ export const api = {
     form.append("snapshot_name", name);
     form.append("parser_ids", JSON.stringify(parserIds));
     form.append("sites", JSON.stringify(sites));
-    return json<any>("/api/configs/import", { method: "POST", body: form });
+    return json<ImportResult>("/api/configs/import", { method: "POST", body: form });
   },
 };

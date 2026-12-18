@@ -1,63 +1,18 @@
-import { useEffect, useState } from "react";
 import {
   AlertTriangle, ArrowRight, Check, CircleHelp, GitCompareArrows,
   Minus, Network, Plus, RefreshCw, ShieldCheck,
 } from "lucide-react";
 
-import { api } from "../api";
 import { Status } from "../components/Status";
-import type { DiffData, ObjectDiff, Snapshot } from "../types";
+import { ObjectDiffTable } from "../components/ObjectDiffTable";
+import { useSnapshotDiff } from "../hooks/useSnapshotDiff";
+import type { Snapshot } from "../types";
 
-
-
-const changeLabel: Record<ObjectDiff["change"], string> = {
-  ADDED: "追加",
-  REMOVED: "削除",
-  CHANGED: "変更",
-};
-const valueText = (value: unknown): string =>
-  Array.isArray(value) ? value.map(valueText).join(", ") :
-    value == null ? "—" : typeof value === "object" ? JSON.stringify(value) : String(value);
-
-function objectLabel(kind: string, value: ObjectDiff["before"]) {
-  if (!value) return "—";
-  if (kind === "route" || kind === "nat") {
-    return value.trace?.raw_config || valueText(value);
-  }
-  return value.name || value.id || "—";
-}
 export function SnapshotDiff({ snapshots }: { snapshots: Snapshot[] }) {
-  const [protocol, setProtocol] = useState("");
-  const [ipVersion, setIpVersion] = useState("");
-  const [port, setPort] = useState("");
-  const [query, setQuery] = useState({ protocol: "", port: "", ipVersion: "" });
-  const [before, setBefore] = useState("");
-  const [after, setAfter] = useState("");
-  const [data, setData] = useState<DiffData | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    if (snapshots.length >= 2) {
-      setAfter((x) => x || snapshots[0].id);
-      setBefore((x) => x || snapshots[1].id);
-    }
-  }, [snapshots]);
-  useEffect(() => {
-    let active = true;
-    const controller = new AbortController();
-    setData(null);
-    setError("");
-    if (!before || !after || before === after) {
-      setBusy(false);
-      return;
-    }
-    setBusy(true);
-    api.diff(before, after, query.protocol, query.port, controller.signal, query.ipVersion)
-      .then(value => { if (active) setData(value); })
-      .catch(cause => { if (active) setError(String(cause)); })
-      .finally(() => { if (active) setBusy(false); });
-    return () => { active = false; controller.abort(); };
-  }, [before, after, query]);
+  const {
+    protocol, setProtocol, ipVersion, setIpVersion, port, setPort, apply, before, setBefore,
+    after, setAfter, data, busy, error,
+  } = useSnapshotDiff(snapshots);
   if (snapshots.length < 2)
     return (
       <div className="empty diff-empty">
@@ -106,7 +61,7 @@ export function SnapshotDiff({ snapshots }: { snapshots: Snapshot[] }) {
         </div>
         {busy && <RefreshCw className="spin" />}
       </div>
-      <form className="diff-query" onSubmit={event => { event.preventDefault(); setData(null); setQuery({ protocol, port, ipVersion }); }}>
+      <form className="diff-query" onSubmit={event => { event.preventDefault(); apply(); }}>
         <label>Protocol<select aria-label="比較Protocol" value={protocol} onChange={event => setProtocol(event.target.value)}>
           <option value="">未指定</option>
           {["tcp", "udp", "sctp", "icmp", "icmpv6", "gre", "esp", "ah", "ospf", "igmp"].map(value => <option key={value} value={value}>{value.toUpperCase()}</option>)}
@@ -286,71 +241,6 @@ export function SnapshotDiff({ snapshots }: { snapshots: Snapshot[] }) {
           </section>
         </>
       )}
-    </div>
-  );
-}
-
-function ObjectDiffTable({ items }: { items: ObjectDiff[] }) {
-  return items.length ? (
-    <div className="table-scroll">
-      <table className="data-table diff-table">
-        <thead>
-          <tr>
-            <th>変更</th>
-            <th>対象</th>
-            <th>変更フィールド</th>
-            <th>Before</th>
-            <th>After</th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((item) => (
-            <tr key={`${item.kind}:${item.key}:${item.change}`}>
-              <td>
-                <span className={`change ${item.change.toLowerCase()}`}>
-                  {changeLabel[item.change]}
-                </span>
-              </td>
-              <td>
-                <b>{item.key}</b>
-                <small>{item.kind.toUpperCase()}</small>
-              </td>
-              <td>
-                {item.fields.length
-                  ? item.fields.map((x) => <code key={x.field}>{x.field}</code>)
-                  : "—"}
-              </td>
-              <td>
-                {item.fields.length ? (
-                  item.fields.map((x) => (
-                    <small key={x.field}>
-                      {x.field}: {valueText(x.before)}
-                    </small>
-                  ))
-                ) : (
-                  <small>{objectLabel(item.kind, item.before)}</small>
-                )}
-              </td>
-              <td>
-                {item.fields.length ? (
-                  item.fields.map((x) => (
-                    <small key={x.field}>
-                      {x.field}: {valueText(x.after)}
-                    </small>
-                  ))
-                ) : (
-                  <small>{objectLabel(item.kind, item.after)}</small>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  ) : (
-    <div className="diff-none">
-      <Check />
-      変更はありません
     </div>
   );
 }

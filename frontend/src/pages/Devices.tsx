@@ -5,7 +5,7 @@ import {
 } from "lucide-react";
 
 import { api } from "../api";
-import type { Device, DeviceDetail, ParserWarning } from "../types";
+import type { ConfigObject, Device, DeviceDetail, ParserWarning } from "../types";
 
 
 
@@ -118,7 +118,7 @@ export function DeviceDetailDrawer({
   useEffect(() => {
     api.device(device.id, snapshotId).then(setData);
   }, [device.id, snapshotId]);
-  const sections = data
+  const sections: Record<string, ConfigObject[]> = data
     ? {
         interfaces: data.interfaces,
         vlans: data.vlans,
@@ -132,7 +132,7 @@ export function DeviceDetailDrawer({
         warnings: data.warnings,
         unsupported: data.unsupported,
       }
-    : ({} as Record<string, any[]>);
+    : {};
   const labels: Record<string, string> = {
     interfaces: "Interfaces",
     vlans: "VLANs",

@@ -1,16 +1,13 @@
 import { PolicyRules } from "./components/PolicyRules";
 import { useEffect, useMemo, useState } from "react";
 import {
-  Activity,
   AlertTriangle,
-  Braces,
   Check,
   CircleHelp,
   Clock3,
   Database,
   Filter,
   GitCompareArrows,
-  LayoutGrid,
   Menu,
   Moon,
   Sun,
@@ -18,12 +15,12 @@ import {
   Plus,
   RefreshCw,
   Route,
-  Server,
   ShieldCheck,
-  Wifi,
 } from "lucide-react";
 import { ImportDialog } from "./components/ImportDialog";
-import { Detail, Empty, Matrix } from "./components/Matrix";
+import { Sidebar, nav } from "./components/Sidebar";
+import { Detail } from "./components/MatrixDetail";
+import { Empty, Matrix } from "./components/Matrix";
 import { useTheme } from "./hooks/useTheme";
 import { useAppData } from "./hooks/useAppData";
 import { Devices, DeviceDetailDrawer } from "./pages/Devices";
@@ -33,17 +30,6 @@ import { Snapshots } from "./pages/Snapshots";
 import { SnapshotDiff } from "./pages/SnapshotDiff";
 import { TopologyView } from "./pages/TopologyView";
 import type { Cell, Device } from "./types";
-
-const nav = [
-  ["matrix", "ポリシーマトリクス", LayoutGrid],
-  ["topology", "Topology / Path", Route],
-  ["diff", "Snapshot Diff", GitCompareArrows],
-  ["snapshots", "Snapshots", Database],
-  ["policies", "ポリシー", ShieldCheck],
-  ["devices", "デバイス", Server],
-  ["debug", "Parser Debug", Braces],
-  ["capabilities", "対応状況", Activity],
-] as const;
 
 export default function App() {
   const { theme, toggleTheme } = useTheme();
@@ -81,42 +67,7 @@ export default function App() {
   );
   return (
     <div className={`app ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
-      <aside className="sidebar" id="main-sidebar">
-        <div className="brand">
-          <div>
-            <Network />
-          </div>
-          <span>
-            <b>NetPolicy</b>
-            <small>LENS</small>
-          </span>
-        </div>
-        <nav aria-label="メインナビゲーション">
-          {nav.map(([id, label, Icon]) => (
-            <button
-              aria-current={page === id ? "page" : undefined}
-              title={sidebarCollapsed ? label : undefined}
-              className={page === id ? "active" : ""}
-              onClick={() => setPage(id)}
-              key={id}
-            >
-              <Icon />
-              {label}
-              {id === "debug" && <span className="beta">JSON</span>}
-            </button>
-          ))}
-        </nav>
-        <div className="side-foot">
-          <span>
-            <Wifi />
-            ローカル解析
-          </span>
-          <small>Configは外部送信されません</small>
-          <div className="version">
-            v0.1.0 <i /> MVP
-          </div>
-        </div>
-      </aside>
+      <Sidebar page={page} setPage={setPage} sidebarCollapsed={sidebarCollapsed} />
       <main>
         <header className="app-header">
           <div className="header-leading">
@@ -239,7 +190,7 @@ export default function App() {
                 解析結果を読み込み中
               </div>
             ) : error ? null : matrix.segments.length ? (
-              <Matrix data={matrix} onCell={setSelected} onVisibleCells={setVisibleCells} />
+              <Matrix devices={devices} data={matrix} onCell={setSelected} onVisibleCells={setVisibleCells} />
             ) : (
               <Empty load={loadSample} />
             )}

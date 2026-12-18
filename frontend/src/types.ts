@@ -70,17 +70,29 @@ export interface ParserWarning {
   parser: string;
   kind?: "warning" | "unsupported";
 }
+export interface ConfigObject {
+  device?: string;
+  id?: string | number;
+  name?: string;
+  destination?: string;
+  description?: string | null;
+  action?: string;
+  type?: string;
+  interface?: string | null;
+  trace?: { raw_config: string } | null;
+}
+
 export interface DeviceDetail {
-  device: Device;
-  interfaces: any[];
-  vlans: any[];
+  device: Omit<Device, "counts">;
+  interfaces: (ConfigObject & { name: string; addresses: string[] })[];
+  vlans: (ConfigObject & { id: number; name: string })[];
   segments: Segment[];
-  zones: any[];
-  routes: any[];
+  zones: (ConfigObject & { name: string; interfaces: string[] })[];
+  routes: (ConfigObject & { destination: string; next_hop: string | null })[];
   policies: Policy[];
-  nat: any[];
-  address_objects: any[];
-  service_objects: any[];
+  nat: (ConfigObject & { name: string; type: string })[];
+  address_objects: (ConfigObject & { name: string; values: string[] })[];
+  service_objects: (ConfigObject & { name: string; protocol: string; ports: string[] })[];
   warnings: ParserWarning[];
   unsupported: ParserWarning[];
 }
@@ -153,9 +165,9 @@ export interface ObjectDiff {
   change: "ADDED" | "REMOVED" | "CHANGED";
   kind: string;
   key: string;
-  before: any;
-  after: any;
-  fields: { field: string; before: any; after: any }[];
+  before: ConfigObject | null;
+  after: ConfigObject | null;
+  fields: { field: string; before: unknown; after: unknown }[];
 }
 export interface DiffData {
   evaluation?: "path" | "policy_summary";
@@ -279,4 +291,17 @@ export interface ReachabilityData {
   steps: ReachabilityStep[];
   topology: TopologyData;
   route_reason?: string | null;
+}
+
+export type ImportPreview = {
+  source_file: string;
+  detected: { parser_id: string; confidence: number } | null;
+  candidates: { parser_id: string; confidence: number }[];
+  needs_confirmation: boolean;
+};
+
+export interface ImportResult {
+  snapshot_id: string;
+  imported: Omit<Device, "counts">[];
+  errors: { source_file: string; error: string }[];
 }
