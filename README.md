@@ -1,87 +1,95 @@
 # NetPolicy Lens
 
-複数ベンダーのネットワーク機器configを読み込み、セグメント間の通信可否とその根拠を確認するローカルWebアプリです。設定を共通モデルへ変換し、ポリシーマトリクス、複数機器の経路解析、NAT変換、ECMP候補、Snapshot間の差分を表示します。
+NetPolicy Lensは、複数のベンダーのネットワーク機器から取得した設定ファイル（config）を読み込み、セグメント間の通信がどのルールで許可・拒否されるかを調べるローカルWebアプリです。各機器の設定を共通の形式に変換し、複数の機器を通る経路、NATによる変換、等コストの経路候補（ECMP）を表示します。変更前後の設定を別々に保存すると、通信の判定がどう変わったかも比較できます。
 
-解析は**設定に基づく静的評価**です。実機への接続や設定変更は行いません。実際の配線・経路表・セッション・サービスの稼働状態を確認するものではなく、根拠が不足する場合は `PARTIAL` / `UNKNOWN` として残します。
+判定の根拠は取り込んだ設定です。実機への接続や設定変更は行いません。実際の配線、稼働中の経路表、セッション、サービスの稼働状態は確認できません。設定だけでは判断できない場合は、[判定の意味](#判定の意味)で `PARTIAL` と `UNKNOWN` の違いを確認してください。
 
 ## 起動する
 
-DockerとDocker Composeを利用できる環境で、リポジトリのルートから実行します。
+DockerとDocker Composeを使える環境で、リポジトリのルートから実行します。
 
 ```bash
 docker compose up -d --build
 ```
 
-[http://localhost:8080](http://localhost:8080) を開き、**サンプルで始める**、または **Config Import** を選びます。Composeは `127.0.0.1:8080` に公開し、APIへはフロントエンドのnginxを経由してアクセスします。
+[http://localhost:8080](http://localhost:8080) を開きます。手元に設定ファイルがなければ「サンプルで始める」を、手元の設定を調べるには「Config Import」を選びます。Composeは `127.0.0.1:8080` で接続を受け付けます。ブラウザからのAPIリクエストはフロントエンドのnginxを経由します。
 
-取り込んだ設定と解析モデルはSQLiteに保存します。Composeでは `netpolicy-data` 名前付きvolume内の `/app/data/netpolicy.db` を使用します。通常の停止ではデータを保持します。
+取り込んだ設定と解析モデルは、名前付きボリューム `netpolicy-data` 内のSQLiteデータベース `/app/data/netpolicy.db` に保存します。次のコマンドで停止してもデータは残ります。
 
 ```bash
 docker compose down
 ```
 
-更新を反映する場合は、再び `docker compose up -d --build` を実行します。**Parserの修正を既存Snapshotへ反映するには、元のconfigを再Importしてください。** 保存済みモデルは起動時に自動で再解析されません。
+アプリの更新後は `docker compose up -d --build` を再実行します。起動時に保存済みの設定を再解析することはありません。**パーサーの修正を過去の設定に適用するには、元のconfigをもう一度取り込んでください。**
 
 ## 使い方
 
 ### 1. Configを取り込む
 
-**Config Import** では、単一・複数ファイル、フォルダ、ZIP、機器ごとのテキスト貼り付けに対応しています。
+「Config Import」ではファイルを1つずつ選ぶほか、複数のファイル、フォルダ、ZIPをまとめて取り込めます。機器ごとに設定をテキストで貼り付けることもできます。
 
-1. configを選択し、検出プレビューを確認します。
-2. 機器ごとのNetwork OSを確認します。自動検出が不確かな場合は手動で指定できます。
-3. 必要に応じてSiteを入力し、Importします。
-4. デバイス詳細や **Parser Debug** でWarning・Unsupportedと設定行を確認します。複数ファイルの一部が失敗した場合も、結果を個別に表示します。
+1. 設定を選択するか貼り付けて「検出プレビュー」を押します。
+2. 機器ごとにNetwork OSを確認します。自動検出の結果に確認が必要な場合は、手動で指定してください。
+3. 必要に応じてSiteを入力し、「Import」を押します。
+4. デバイスの詳細や「Parser Debug」で、警告（Warning）、未対応の設定（Unsupported）、該当する設定行を確認します。一部のファイルで解析に失敗した場合は、ファイルごとの結果を確認してください。解析に成功した機器の設定は保存されます。
 
-1回のImportをSnapshotとして保存します。画面上部の **解析対象Snapshot** で過去の構成に切り替えると、Matrix・Path・機器・Policy・Parser DebugとJSON Exportに反映されます。選択はブラウザに保存され、再読込後も維持されます。新規Import・サンプル作成後は新しいSnapshotを選択します。
+1回の取り込みで保存した構成を「Snapshot」と呼びます。画面上部の「解析対象Snapshot」で過去の構成を選ぶと、Matrix、Path、デバイス、ポリシー、Parser Debug、JSONの出力対象が切り替わります。ブラウザは選択したSnapshotを記憶し、再読み込みしても同じ構成を表示します。新たに設定を取り込んだりサンプルを作成したりすると、新しいSnapshotに切り替わります。
 
-**Snapshots** または **履歴を管理** から、名前・IDによる検索、名前変更、削除ができます。名前変更はID・作成日時・保存済みモデルを維持します。削除は確認画面を経て対象の保存configもまとめて削除し、元に戻せません。選択中のSnapshotを削除した場合は残っている最新の構成へ切り替わり、最後の1件を削除すると空の状態になります。Snapshot Diffでは比較する2件を個別に指定できます。
+「Snapshots」または「履歴を管理」から、名前やIDでの検索、名前の変更、削除ができます。名前を変更してもID、作成日時、保存済みの解析モデルは変わりません。[Snapshot Diff](#通信条件付きsnapshot-diff)では比較する2件を個別に選べます。
+
+**削除を確定すると、Snapshotと一緒に保存したconfigも削除され、元に戻せません。** 選択中のSnapshotを削除すると、残っている最新の構成に切り替わります。最後の1件を削除すると、構成がない状態に戻ります。
 
 ### Snapshotのバックアップ・復元
 
-**Snapshots** の各履歴にある **バックアップ** から、1件のSnapshotを `.netpolicy.json` としてダウンロードできます。保存済みconfig、Canonical Model、名前・元のID・作成日時・Parserバージョンを含みます。
+「Snapshots」で保存したい履歴を選び、「バックアップ」を押すと、1件分の `.netpolicy.json` をダウンロードできます。ファイルには保存済みのconfigと共通の解析モデル（Canonical Model）、Snapshotの名前、元のID、作成日時、パーサーのバージョンが含まれます。
 
-復元するには **バックアップから復元** でファイルを選び、**内容を確認** → 名前を確認・変更 → **復元する** の順に操作します。新しいID・復元時の作成日時で追加し、復元したSnapshotへ切り替えます。同名の既存Snapshotも上書きしません。復元元の名前・日時・IDと元のParserバージョンを保持します。configの再解析は行わないため、Parser修正の適用には通常のConfig Importを使ってください。
+「バックアップから復元」でファイルを選び、「内容を確認」を押します。名前を確認し、必要に応じて変更してから「復元する」を押してください。復元したSnapshotには新しいIDと復元時の作成日時が付き、画面もそのSnapshotに切り替わります。同名のSnapshotがあっても上書きしません。
 
-形式バージョン1・Canonical schemaバージョン1、最大50 MiB・500 configに対応します。SHA-256によるファイル内容の整合性、機器数、解析モデルの型・フィールド・IDなどを保存前に検証し、失敗した場合は保存しません。未知のバージョンや欠落フィールドを推測して復元することはありません。DBへの追加は1トランザクションで行います。
+復元元の名前・日時・IDとパーサーのバージョンは残ります。復元時にconfigを再解析しないため、新しいパーサーで解析したい場合は「Config Import」を使ってください。
 
-バックアップは保存時の資格情報マスクを引き継ぎ、書き出し・復元時にも既知パターンを再マスクします。マスク済み資格情報の元の値は復元できません。ファイルは暗号化していません。通常のCanonical JSON Exportはこのバックアップ形式とは異なります。自動バックアップ・全履歴の一括復元は今回の対象外です。
+対応するバックアップ形式とCanonical schemaはともにバージョン1です。上限は1ファイル50 MiB、設定500件です。保存前にSHA-256でファイルの整合性を確認し、機器数、解析モデルの型・フィールド・IDなどを検証します。未知のバージョンや欠落したフィールドを推測で補うことはありません。検証に失敗した場合は保存せず、成功した場合は1トランザクションでデータベースに追加します。
 
-
+バックアップには保存時にマスクした認証情報がそのまま入ります。書き出しと復元の際にも既知のパターンを再度マスクします。マスクした値は復元できません。ファイル自体は暗号化されていません。「Parser Debug」で出力するCanonical JSONは復元には使えません。自動バックアップと全履歴の一括復元には対応していません。
 
 ### 2. ポリシーマトリクスで全体を見る
 
-送信元・宛先Segmentの組み合わせを一覧表示します。Site、Device、Vendor、OS、Zone、VLAN、Segmentで絞り込み、セルを選ぶと判定理由とRule traceを確認できます。
+送信元と宛先のセグメント（Segment）の組み合わせを一覧で確認できます。セグメント名やサブネットで検索したり、Device、Site、Vendor、OS、Type（Zoneなど）、VLANで絞り込んだりできます。セルを選ぶと、判定理由と適用したルール（Rule trace）が表示されます。
 
-| 通信条件 | 評価内容 |
+| 通信条件 | Matrixに表示する内容 |
 |---|---|
-| Protocol・Port・IP familyすべて未指定 | 設定ルールの概要。表示サービスは経路全体の通信保証ではありません |
-| Protocol・Port・IP familyのいずれかを指定 | Path traceと同じ経路・Policy・NAT・ECMP評価で再計算 |
-| Protocol未指定でPortまたはIP familyを指定 | TCP・UDP・SCTPを個別に評価し、結果が異なる場合はPARTIAL |
+| ProtocolとPortが空で、IP familyが「自動」 | 設定ルールの概要。表示されたサービスが経路全体で許可されるとは限りません |
+| Protocol・Port・IP familyのいずれかを指定 | Pathと同じ処理で経路、ポリシー、NAT、ECMPを評価した結果 |
+| Protocolを空にしてPortまたはIP familyを指定 | TCP・UDP・SCTPを個別に評価した結果。判定が分かれた場合は `PARTIAL` |
 
-条件指定時はSegment全体のアドレス範囲を対象に、新規通信・送信元port未指定で評価します。ポート範囲、`any`、ルール順序、暗黙deny、jump、未解決条件を扱い、単なる文字列検索は行いません。Snapshot DiffもProtocol・Port・IP familyのいずれかを指定すると同じ経路評価で比較します。条件未指定では設定概要に基づきます。
+通信条件を指定したときは、セグメント全体を対象に、送信元ポートを指定しない新規通信として評価します。ポート範囲、`any`、ルールの順序、暗黙の拒否、ジャンプ先、解決できない条件も判定に含めます。Snapshot Diffでも、同じ条件で設定の概要と経路の判定を切り替えられます。
 
-Matrix・DiffのIP familyは「自動」（APIでは省略）・IPv4・IPv6を選択できます。自動で両familyが候補になる場合はUNKNOWNを維持します。選択familyのアドレスがないSegmentもUNKNOWNです。Protocol未指定時の経路評価はTCP・UDP・SCTPに限定され、ICMPは別途指定します。IPv4には `icmp`、IPv6には `icmpv6` を指定してください。ページ切り替え・検索・キャッシュにもfamily条件を引き継ぎます。
+MatrixとSnapshot Diffでは、IP familyに「自動」（APIでは省略）、IPv4、IPv6を選べます。経路評価で「自動」のまま両方が候補に残る場合や、選んだIP familyのアドレスがセグメントにない場合は `UNKNOWN` です。ページの切り替え、検索、キャッシュの利用時も選択したIP familyを引き継ぎます。ICMPを調べるときはProtocolにIPv4なら `icmp`、IPv6なら `icmpv6` を指定してください。
 
-MatrixとTopology / Pathには「設定上のACL・Policyを確認」を用意しています。開くとpermitを初期表示し、deny/reject・全ルールへの切り替え、機器・文字検索、送信元/宛先any、port・状態条件、適用Interfaceと方向、元の設定行を確認できます。経路解析の入力条件とは独立した設定一覧で、permitの記載だけで到達可否は断定しません。適用先不明の定義はその旨を表示します。
+Matrixと「Topology / Path」の「設定上のACL・Policyを確認」を開くと、最初に `permit` のルールが表示されます。`deny`・`reject` または全ルールに切り替えたり、機器や文字列で絞り込んだりできます。送信元・宛先の `any`、ポート、状態、適用先のインターフェースと方向、元の設定行を確認できます。適用先が不明な定義にはその旨を表示します。
 
-CiscoのDHCP InterfaceはIPを推測せず「IP未確定」のSegmentとして残します。ACL番号の重複は全行を保持して警告し、当該ACLの評価を未確定として扱います。ACL名のないpermit/deny断片は別のACLへ推測で追加せず警告します。これらのParser修正を既存Snapshotに適用するには元configの再Importが必要です。
+この一覧は経路解析の入力条件から独立しています。**設定に `permit` があっても、宛先まで通信できるとは限りません。** 実際にどのルールが適用されるかを調べるには、通信条件を指定します。
 
-### 3. Topology / Pathで特定通信を調べる
+CiscoのDHCPインターフェースは「IP未確定」のセグメントとして残ります。ACLの番号が重複している場合は全行を残して警告し、適用順序を未確定として扱います。ACL名のない `permit` や `deny` の断片は別のACLに割り当てず、警告を表示します。過去のSnapshotにこれらの修正を反映するには元のconfigを再度取り込んでください。
 
-Source / DestinationのSegmentを選び、IP family、Protocol、Portなどを指定して **経路を解析** を実行します。
+### 3. Topology / Pathで特定の通信を調べる
 
-- Source IP / Destination IPを省略すると、選択Segmentのアドレス範囲を評価します。指定するIPは選択Segment内・同一IP familyに限ります。
-- Source port、connection state、ICMP typeも指定できます。IPv4のping要求はtype 8、応答はtype 0です。
-- `established` / `related` は実セッションを取得できないため通常UNKNOWNです。既存セッションがある前提で調べる場合は **既存セッションを仮定** を選びます。
-- 各hopの入口・出口、適用Policy、next-hop、NAT変換前後、根拠となる設定行を表示します。
-- 複数経路がある場合は、候補ごとの判定を表示します。経路を選ぶと、経路図の強調とhop・NAT結果が切り替わります。
+「Source」で通信の入口、「Destination」で宛先のセグメントを選びます。IP family、Protocol、Portなどを指定し、「経路を解析」を押します。条件を変更すると前の結果が消えるので、もう一度「経路を解析」を押してください。
 
-Topologyの機器間リンクは、config内のサブネット重複から推定した `INFERRED` 接続です。物理配線を表すものではありません。
+- Source IPやDestination IPを省略すると、その側のセグメントのアドレス範囲を評価します。送信元と宛先のIP familyは揃えてください。Destination IPは選択した宛先セグメント内のアドレスを指定します。
+- Source port、接続状態、ICMP typeも指定できます。IPv4のping要求はtype 8、応答はtype 0です。IPv6に切り替えるとICMP typeの初期値は128になり、ICMPの解析には `icmpv6` を使います。
+- `established` と `related` は実際のセッションを取得できないため、通常は `UNKNOWN` です。セッションがある前提で調べる場合は「既存セッションを仮定」を選びます。
+- 経路上の機器ごとに、入口と出口、適用したポリシー、次の転送先、NAT変換前後の値、根拠となる設定行を確認できます。
+- 経路が複数ある場合は候補ごとに判定します。候補を選ぶと、経路図で強調する箇所と機器ごとの判定・NATの結果が切り替わります。
 
-Source IPは、Sourceで選んだInterfaceへ到着する通信の送信元として指定できます。別ルーター配下など、取り込んだSegmentに含まれないIPv4/IPv6アドレスも入力できます。入口まで到達したという仮定であり、未登録ルーターの経路や戻り通信を確認したことにはなりません。「機器自身」をSourceにする場合とDestination IPは従来どおり所属IPの検証を行います。
+Topologyの機器間リンクは設定内のサブネットの重なりから推定した接続（`INFERRED`）です。実際の配線は確認できません。
 
-Cisco IOS / IOS-XEでは、NAT前の受信ACLを独立評価した「入口ACLのみの判定」と、経路全体の判定を併記します。ルール順・明示deny・暗黙deny・未対応条件を保持し、NAT/VTY用の未適用定義や送信方向ACLは混ぜません。経路・DHCPアドレスが未確定でも入口ACLは確認できます。番号重複など適用順不明の場合はPARTIALです。APIでは `GET /api/reachability?source_mode=ingress` を指定し、省略時は従来のSegment内検証を維持します。
+**別のルーター配下から届く通信**を調べるときは、パケットを受信するインターフェースをSourceに選び、元の送信元アドレスをSource IPに入力します。取り込んだセグメントに属さないIPv4・IPv6アドレスも使えます。入口にアドレスが設定されている場合は、その入口で使えるIP familyを選んでください。Sourceに「機器自身」を選んだ場合は、その機器のIPを指定します。
+
+解析はパケットが入口まで届いたと仮定して始まります。未登録のルーターを通る経路や戻り通信は確認できません。APIから同じ条件で調べるには `source_mode=ingress` を指定します。省略時は `segment` となり、Source IPが送信元セグメントに属するかを検証します。
+
+Cisco IOS / IOS-XEでは「入口ACLのみの判定（NAT前）」と「経路全体の判定」を分けて表示します。入口の受信ACLは、ルール順、明示的な拒否、暗黙の拒否、未対応の条件を考慮して評価します。NAT・VTY用の未適用の定義や送信方向のACLは対象外です。
+
+経路やDHCPアドレスが未確定でも、入口の受信ACLだけは判定できる場合があります。番号の重複などで適用順序が分からない場合は `PARTIAL` です。入口で許可されても、NATや出口側、後続機器での処理が確定しなければ、経路全体の許可は確認できません。
 
 ### その他の画面
 
@@ -89,7 +97,7 @@ Cisco IOS / IOS-XEでは、NAT前の受信ACLを独立評価した「入口ACL�
 |---|---|
 | デバイス | Interface、VLAN、Zone、Route、Policy、NAT、Warning、Unsupportedの詳細 |
 | ポリシー | 共通モデルへ変換したルールの一覧と絞り込み |
-| Snapshot Diff | Protocol・Port指定による通信判定の差分と変更前後の根拠。Policy・Interface・VLAN・Zone・静的経路・NATの差分。新規ALLOWを優先表示 |
+| Snapshot Diff | Protocol・Port・IP familyの指定による通信判定の差分と変更前後の根拠。Policy・Interface・VLAN・Zone・静的経路・NATの差分。新規ALLOWを優先表示 |
 | Parser Debug | 解析モデルと診断情報の確認、マスク済みCanonical JSONのExport |
 | 対応状況 | Parserごとの対応機能 |
 | ヘッダーのテーマ切替 | ライト／ダーク切替。初回はOS設定に追従し、手動選択はブラウザに保存 |
@@ -98,44 +106,56 @@ Cisco IOS / IOS-XEでは、NAT前の受信ACLを独立評価した「入口ACL�
 
 ## 判定の意味
 
-| 判定 | 意味 |
-|---|---|
-| `ALLOW` | 指定条件が、評価した経路・ルールで許可される |
-| `DENY` | 適用Policyで拒否される |
-| `PARTIAL` | 範囲や経路によって結果が異なる、未評価条件が残る、または探索を打ち切った |
-| `UNKNOWN` | 経路・Policy・セッションなどの根拠が不足し、判定できない |
-| `NO_ROUTE` | 設定と推定Topologyから宛先への経路を構成できない。Policyの拒否とは区別する |
-| `SAME_SEGMENT` | 同一Segment。L2での到達性や実サービスの稼働を保証するものではない |
+| 画面表示 | APIの値 | 読み方 |
+|---|---|---|
+| 許可 | `ALLOW` | 評価した経路とルールで指定した通信が許可されます |
+| 拒否 | `DENY` | 適用されるポリシーが通信を拒否します |
+| 部分的・未確定 | `PARTIAL` | 範囲や経路によって判定が分かれる、未評価の条件が残る、または探索が上限に達した状態です |
+| 不明 | `UNKNOWN` | 経路・ポリシー・セッションなどの情報が足りず、判定できません |
+| 経路なし | `NO_ROUTE` | 設定と推定した接続関係から宛先への経路を構成できません。ポリシーによる拒否とは区別します |
+| 同一 | `SAME_SEGMENT` | 送信元と宛先が同じセグメントです。L2での到達性やサービスの稼働は確認できません |
 
-条件未指定のMatrixでは設定ルールの概要として読み、特定通信の確認には条件付きMatrixまたはPath traceを使ってください。未解決オブジェクトや未対応条件を、無条件の許可として扱いません。
+条件を指定しないMatrixは設定ルールの概要です。特定の通信を確認するには、Matrixで条件を指定するか「Topology / Path」を使ってください。解決できないオブジェクトや未対応の条件を無条件の許可として扱うことはありません。
 
 ## 大規模構成の表示と解析
 
-Matrixは送信元25件 × 宛先25件ずつ取得・描画します。送信元と宛先は独立してページ移動でき、Segment検索・Device/Site等の絞り込みは全Segmentを対象にしてからページを切ります。判定結果フィルターと上部の許可・拒否・要確認の件数は**表示範囲**が対象です。取得中や失敗時は古いセルを表示せず、失敗時は再試行できます。
+Matrixは送信元25件 × 宛先25件ずつ取得して表示します。送信元と宛先のページは別々に移動できます。セグメントの検索やDevice・Siteなどの絞り込みは、全セグメントを対象にしてからページに分けます。
 
-条件変更やページ移動で不要になったHTTPリクエストはブラウザ側で中断します。サーバーで既に開始した同期解析を強制停止するものではありません。Parser Debugの全config取得は、その画面を開くまで行いません。
+判定結果の絞り込みと、画面上部の「許可」「拒否」「要確認」の集計は表示範囲が対象です。「要確認」は `UNKNOWN` の件数です。ページを取得中のときや取得に失敗したときは古いセルを表示しません。失敗した場合は再試行できます。
 
-APIの `GET /api/matrix?limit=25` は最初の25×25件を返します。`source_ids` / `destination_ids` を繰り返し指定すると対象を選択でき、各軸最大50件です。ページ取得時は `snapshot_id` を指定して同じSnapshotに固定できます。`segments` は全件、`cells` は指定範囲、`window` は取得対象と全体セル数を示します。`window.complete` は全件取得かどうかを示し、経路判定の確定性とは別です。従来互換のため、範囲指定のないAPIリクエストは全セルを返します。
+条件の変更やページの移動で不要になったMatrixのHTTPリクエストは、ブラウザ側で中断します。サーバーで開始済みの同期処理は続きます。「Parser Debug」用の全機器の設定は、その画面を開いたときに取得します。
 
-ページ応答はSnapshot ID・通信条件・対象範囲ごとにキャッシュします。キャッシュはプロセスあたり最大8 MiB・32件のLRUで、新規Snapshotを古い結果で置き換えません。条件付きMatrix内ではトポロジーを共有し、概要MatrixではPolicyの送信元索引、隣接判定ではアドレス範囲の走査を利用します。既存Snapshotにも適用されます。
+`GET /api/matrix?limit=25` は最初の25×25件を返します。`source_ids` と `destination_ids` を繰り返し指定すると、各軸で最大50件まで選べます。ページ間で同じSnapshotを参照するには `snapshot_id` を指定してください。範囲を指定しない場合は、従来どおり全セルを返します。
 
-合成構成の測定方法と結果は[性能検証記録](docs/scale-2026-10-04.md)を参照してください。経路数・Policy数・重複subnetが多い構成では、同じ台数でも解析時間は増えます。
+レスポンスの `segments` は全セグメント、`cells` は指定範囲のセル、`window` は取得対象と全体のセル数を示します。`window.complete` は全セルを取得したかどうかを示す値です。経路の判定が確定したかどうかは示しません。
+
+ページの応答はSnapshot ID、通信条件、対象範囲ごとにキャッシュします。新しいSnapshotに過去の結果を使い回すことはありません。キャッシュの上限はプロセスごとに8 MiB・32件で、最後に使用してから最も時間がたったものから削除します（LRU）。
+
+条件付きMatrixでは、1回の解析でトポロジーと選択したセグメントのネットワーク情報を共有します。設定概要の表示にはポリシーの送信元索引を、隣接の判定にはアドレス範囲の走査を使います。既存のSnapshotでも利用できます。
+
+合成構成での測定条件と結果は[性能検証記録](docs/scale-2026-10-04.md)と[リファクタリング前後の比較](docs/refactoring.md)を参照してください。同じ台数でも、経路やポリシー、重複するサブネットが多いほど解析に時間がかかります。
 
 ## 解析の対応範囲
 
 ### 経路・ECMP
 
-connected/static routeの最長プレフィックス一致とmetricを使い、同順位の候補を個別に評価します。同じ出口の複数next-hop、複数出口、recursive next-hop、IPv6 scoped next-hop、VRF、blackhole / reject / unreachableを扱います。
+直結経路と静的経路を最長プレフィックス一致とメトリックで比較し、同順位の候補を個別に評価します。同じ出口に複数の次の転送先（next-hop）がある場合や、出口が複数ある場合に対応します。next-hopの再帰的な解決、IPv6のスコープ付きnext-hop、VRF、`blackhole`・`reject`・`unreachable` も扱います。
 
-経路が途中で合流しても、各経路のPolicy履歴とNAT後の通信情報は独立して保持します。待機経路は同順位のECMP候補に混ぜません。VyOSではnext-hop／Interfaceごとのdistance、disable、distance 255を反映します。distance未指定の比較値は通常1、FortiOSでは10です。
+途中で経路が合流しても、適用したポリシーの履歴とNAT後の通信情報は経路ごとに保持します。待機経路は同順位のECMP候補に含めません。VyOSではnext-hopやインターフェースごとの `distance`、`disable`、`distance 255` を反映します。`distance` を省略した場合の比較値は通常1、FortiOSでは10です。
 
-全候補の判定が同じならその判定を返し、異なる場合はPARTIALに集約します。ループや未解決next-hopも結果に残します。探索は128経路・2,048状態・32 hopを上限とし、再帰next-hopにも回数・深さの上限を設けています。上限到達時はPARTIALとし、未評価候補があることを表示します。
+全候補の判定が同じならその判定を返し、結果が分かれた場合は `PARTIAL` を返します。ループや解決できないnext-hopも結果に残ります。探索の上限は128経路、2,048状態、32ホップです。next-hopの再帰的な解決にも回数と深さの上限があります。探索を打ち切ると `PARTIAL` を返し、未評価の候補があることを表示します。
 
-宛先範囲内で有効なstatic route・connected subnetの条件が変わる場合は、IPv4/IPv6のCIDRに自動分割し、各範囲を送信元から再評価します。Pathの候補経路と条件付きMatrixの詳細に、NAT前の宛先範囲と判定を表示します。ECMPも範囲ごとに評価し、結果が混在する場合は全体をPARTIALにします。同一prefix長のstatic DNATは変換後の経路境界を変換前に戻して分割します。最大128回の再評価・128候補経路で打ち切り、残った範囲をPARTIALとして表示します。評価対象となったPolicy・NATの宛先IP条件でも分割します。PolicyのIPv4/IPv6 CIDR・host・IP範囲・アドレスグループ・否定条件、NATの解決可能な宛先CIDR・host・object・除外条件が対象です。ルール順序・jump先を保ち、後段で見つけた境界も送信元へ戻して再評価します。送信元IP・port範囲は分割しません。動的ルーティングの実RIB、PBRの未対応match、SD-WAN固有の選択条件、実機のECMPハッシュ・分配率は再現しません。
+宛先範囲の途中で有効な静的経路や直結サブネットが変わる場合は、宛先をIPv4またはIPv6のCIDRに分割して送信元から再評価します。Pathの候補経路と条件付きMatrixの詳細には、NAT前の宛先範囲と判定を表示します。ECMPも範囲ごとに評価し、結果が分かれた場合は全体を `PARTIAL` とします。
+
+評価したポリシーやNATの宛先条件も分割の対象です。ポリシーではIPv4・IPv6のCIDR、ホスト、IP範囲、アドレスグループ、否定条件を扱います。NATでは解決できる宛先CIDR、ホスト、オブジェクト、除外条件を扱います。変換前後のプレフィックス長が同じ静的DNATでは、変換後の経路の境界を変換前の範囲に戻して分割します。
+
+後続機器で境界が見つかった場合も、ルール順序とジャンプ先を保って送信元から再評価します。再評価は最大128回、候補経路は最大128件です。上限で打ち切った場合、残りの範囲を `PARTIAL` として表示します。送信元IPやポートの範囲は分割しません。
+
+動的ルーティングで実際に使われるRIB、PBRの未対応の照合条件、SD-WAN固有の経路選択、実機のECMPハッシュと分配率は再現しません。
 
 ### NAT
 
-**入力するIP・portはNAT前の値です。** DNATでは公開VIPを含むSegmentとDestination IPを指定します。変換後の宛先へ経路を引き直すため、結果の到達Segmentが選択したSegmentと異なる場合があります。
+**IPアドレスとポートはNAT変換前の値を入力してください。** DNATでは、公開VIPを含むセグメントをDestinationに、公開VIPをDestination IPに指定します。変換後の宛先で経路を検索し直すため、最終的に到達するセグメントが選択した宛先と異なる場合があります。
 
 | Network OS | 経路評価で対応する処理順 |
 |---|---|
@@ -144,19 +164,27 @@ connected/static routeの最長プレフィックス一致とmetricを使い、�
 | Junos SRX | static/destination NAT → 経路検索 → Policy → reverse static/source NAT |
 | FortiOS | VIP DNAT → 経路検索 → Policy → Policy SNATまたはcentral SNAT |
 
-単一IP・portへの変換、NAT除外、ルール順序、Interface・IP family・Protocol・port条件、SRXの同じprefix長のstatic NATと逆方向マッピングを扱います。Policyで拒否した通信にSNATは適用しません。ECMPでも経路ごとに変換結果を保持します。
+単一のIPアドレスやポートへの変換、NAT除外、ルール順序、インターフェース・IP family・プロトコル・ポートの条件を扱います。SRXではプレフィックス長が同じ静的NATとその逆方向のマッピングにも対応します。ポリシーで拒否した通信にはSNATを適用しません。ECMPでは変換結果も経路ごとに保持します。
 
-複数pool、範囲割り当て、送信元の部分一致、未解決object、未対応条件はPARTIALとして扱います。宛先の部分一致は、解決できるアドレス境界で分割してNATを再評価します。動的PATでは送信元portを未確定として引き継ぎ、PARTIALにします。外側InterfaceのIPが不明なmasqueradeも断定しません。
+複数のプール、範囲の割り当て、送信元の部分一致、解決できないオブジェクト、未対応の条件は `PARTIAL` とします。宛先の一部だけが一致する場合は、特定できるアドレス境界で分割し、NATを再評価します。動的PATは変換後の送信元ポートが未確定のため `PARTIAL` です。外側インターフェースのIPが不明なマスカレードも変換結果を確定できません。
 
-FortiOSではIPv4の単一IP VIP、TCP/UDPの単一port転送、VIP group、単一IPのoverload/one-to-one IP pool、central SNATのInterface・アドレス・protocol・port条件とNAT除外に対応します。central NAT有効時はPolicy側のSNATを無視し、central-snat-mapの順序（moveを含む）で評価します。VIP名とmapped IPは区別し、VIP用Policyで内部IPへの直接通信を許可しません。Interfaceのsubnet外にある公開VIPは「VIP · 名前」の論理Segmentとして宛先に選択できます。Policyのfixedportまたはcentral SNATの明示的な単一port変換は確定値として扱い、port-preserveだけでは動的PATを確定しません。設定を再取り込みすると既存Snapshotとは別に新しい解析モデルが保存されます。
+FortiOSでは、IPv4の単一IPのVIP、TCP・UDPの単一ポート転送、VIPグループ、単一IPのoverload・one-to-one IPプールに対応します。インターフェースのサブネット外にある公開VIPは「VIP · 名前」の論理セグメントとして選択できます。VIP名とmapped IPを区別するため、VIP用のポリシーだけでは内部IPへの直接通信を許可しません。
 
-FortiOSのVIP範囲・負荷分散・重複一致・未参照VIPのlocal処理、複数pool・pool範囲・port範囲変換、VIP逆方向SNATの優先順位、NGFW policy-basedモードはPARTIALにします。非VIP denyルールのmatch-vipが省略されるなど、VIPへの適用を確定できない場合もPARTIALです。FortiOS IPv6 NATは今回の対応対象外です。
+central NATが有効な場合はポリシー側のSNATを無視し、`move` を反映した `central-snat-map` の順序で評価します。central SNATではインターフェース、アドレス、プロトコル、ポートの条件とNAT除外を扱います。ポリシーの `fixedport` やcentral SNATの明示的な単一ポート変換は確定値として扱います。`port-preserve` だけでは動的PATのポートは確定しません。設定を再度取り込むと、新しい解析モデルを別のSnapshotに保存します。
 
-Yamaha RTXでは、Interfaceに適用された単一の `masquerade` descriptorについて、固定外側IPv4またはLANの `primary`、TCP/UDPの静的IPマスカレード（単一port・`外側port=内側port`）、逆方向の固定変換と動的送信元変換を扱います。PP・tunnelの選択番号をbindingと経路に保持し、IPv4/IPv6の同番号Filterを区別します。未適用descriptorは経路へ適用しません。外側アドレス省略時はIPCPとして扱い、LANのIPで代用しません。
+FortiOSで `PARTIAL` になるのは、VIP範囲、負荷分散、重複一致、未参照VIPのローカル処理、複数プール、プール範囲、ポート範囲の変換、VIPの逆方向SNATの優先順位、NGFW policy-basedモードです。非VIPの拒否ルールで `match-vip` が省略されるなど、VIPへの適用を確定できない場合も同様です。FortiOSのIPv6 NATには対応していません。
 
-RTXのIPCP・MAP-E等の動的アドレス、アドレス/port範囲・リスト、複数descriptorの連続適用、`nat` / `nat-masquerade`、未対応オプションはPARTIALです。静的マスカレード非一致時のincoming動作・機器自身宛て処理もPARTIALを維持します。動的TCP/UDPマスカレードは変換後IPを表示しますが、送信元portは未確定です。旧Snapshotのモデルを更新するには元configを再Importしてください。新規Importの未対応条件には再Importを案内せず、解析できない理由を表示します。RTX1200実機での通信検証は未実施です。
+Yamaha RTXでは、インターフェースに適用された単一の `masquerade` ディスクリプターを扱います。外側アドレスには固定IPv4またはLANの `primary` を指定できます。TCP・UDPの静的IPマスカレード（単一ポートと `外側port=内側port`）、逆方向の固定変換、動的な送信元変換に対応します。
 
-PAN-OS、Cisco IOS/ASA/FTDのNAT処理順、単一ルールのtwice NAT、複数SRX rule-setの優先関係、条件付きstatic NAT逆変換、NAT64、poolごとの分岐、実セッションに基づく戻り通信は未対応です。**NAT設定を読み取れることと、その変換を経路上で実行評価できることは別です。** 処理順が未対応の機器でNATを含む経路はPARTIALになります。
+PP・tunnelの選択番号を適用先と経路に保持し、同じ番号のIPv4フィルターとIPv6フィルターを区別します。未適用のディスクリプターは経路評価に使いません。外側アドレスを省略した場合はIPCPとして扱い、LANのIPで代用しません。
+
+RTXのIPCP・MAP-Eなどの動的アドレス、アドレスやポートの範囲・リスト、複数ディスクリプターの連続適用、`nat`・`nat-masquerade`、未対応のオプションは `PARTIAL` です。静的マスカレードに一致しない場合のincoming動作と機器自身宛ての処理も `PARTIAL` です。動的なTCP・UDPマスカレードでは変換後のIPを表示しますが、送信元ポートは確定できません。
+
+旧モデルのSnapshotを更新するには元のconfigを再度取り込んでください。新たに取り込んだ設定に未対応の条件がある場合は、再取り込みを案内せずに解析できない理由を表示します。RTX1200実機での通信は未検証です。
+
+NAT設定を読み取れても、経路上での変換を評価できない場合があります。PAN-OSとCisco IOS・ASA・FTDのNAT処理順には未対応です。処理順に対応していない機器でNATを含む経路は `PARTIAL` になります。
+
+単一ルールのtwice NAT、複数のSRX rule-setの優先関係、条件付きの静的NAT逆変換、NAT64、プールごとの分岐、実セッションに基づく戻り通信にも対応していません。
 
 ### VyOSの機器自身宛て・機器発通信
 
@@ -174,7 +202,7 @@ DNAT後の機器自身宛てはinputで評価します。機器発通信はprero
 
 ### Configを読み込めるNetwork OS
 
-以下は主な**読み取り対象**です。すべての構文・OSバージョンや実機動作を網羅するものではありません。通信判定の範囲は上記の説明と、画面のWarning・Unsupportedを併せて確認してください。
+次の表は主な読み取り対象です。すべての構文・OSバージョンや実機動作を網羅していません。通信の判定に使える範囲は、上記の説明と画面のWarning・Unsupportedを併せて確認してください。
 
 | Network OS | 主な読み取り対象 |
 |---|---|
@@ -194,15 +222,24 @@ DNAT後の機器自身宛てはinputで評価します。機器発通信はprero
 
 ## 保存・セキュリティ
 
-configの解析と保存はローカルで行い、configを外部の解析サービスへ送信しません。Password・Secret・SNMP Communityの既知パターンはSnapshot保存前とCanonical JSON Export時にマスクします。独自の資格情報構文は検出できない場合があります。なお、UIのWebフォントはGoogle Fontsを参照します。
+configの解析と保存はローカルで行います。外部の解析サービスには送信しません。画面のWebフォントはGoogle Fontsを参照します。
 
-認証・RBACは未実装です。リモートで利用する場合は認証付きReverse Proxyを配置し、SQLite volumeへのアクセスを制限してください。Importの上限は1ファイル20 MiB、1回500ファイル、ZIP展開後50 MiBです。Composeのnginx経由では、multipart全体を1リクエスト64 MiBまで受け付けます。詳細と脆弱性の報告方針は [SECURITY.md](SECURITY.md) を参照してください。
+Snapshotを保存するときとCanonical JSONを書き出すときに、Password、Secret、SNMP Communityの既知のパターンをマスクします。独自の書式で記述された認証情報は残ることがあるため、共有前に内容を確認してください。
+
+**認証とロールベースのアクセス制御（RBAC）は未実装です。** リモートで利用する場合は認証付きのリバースプロキシを設置し、SQLiteのボリュームへのアクセスも制限してください。脆弱性の報告方法は [SECURITY.md](SECURITY.md) を参照してください。
+
+| 取り込み時の制限 | 上限 |
+|---|---|
+| アップロードするファイル1件 | 20 MiB |
+| 1回に取り込める設定ファイル | 500件 |
+| ZIP 1件の展開後の合計サイズ | 50 MiB |
+| Composeのnginxを経由するリクエスト全体（multipart） | 64 MiB |
 
 ## ローカル開発
 
-CI・コンテナで使用しているバージョンはPython 3.12、Node.js 22です。以下の各手順は、リポジトリのルートから開始します。
+CIとコンテナではPython 3.12とNode.js 22を使います。以下の手順はそれぞれリポジトリのルートから開始します。
 
-Backend:
+まずバックエンドを起動します。
 
 ```bash
 python3.12 -m venv .venv
@@ -212,7 +249,7 @@ cd backend
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Frontend（別ターミナル）:
+別のターミナルでフロントエンドを起動します。
 
 ```bash
 cd frontend
@@ -220,11 +257,25 @@ npm ci
 npm run dev -- --host 127.0.0.1
 ```
 
-UIは [http://localhost:5173](http://localhost:5173)、API仕様は [http://localhost:8000/docs](http://localhost:8000/docs) で確認できます。Viteは `/api` をポート8000へ転送します。Backendテストは起動時から専用一時DBに隔離します。Backendの保存先は `DATABASE_PATH` で変更でき、省略時は起動ディレクトリからの `./data/netpolicy.db`（上記手順では `backend/data/netpolicy.db`）です。
+[画面](http://localhost:5173) と [API仕様](http://localhost:8000/docs) をブラウザで開けます。Viteは `/api` へのリクエストをポート8000に転送します。
+
+保存先は環境変数 `DATABASE_PATH` で変更できます。省略すると起動ディレクトリからの相対パス `./data/netpolicy.db`（上の手順では `backend/data/netpolicy.db`）に保存します。バックエンドのテストは起動時から専用の一時データベースを使います。
 
 ### 実configがない場合の検証ラボ
 
-[検証ラボ](lab/README.md) に5ベンダー・8構成の合成config、変更前後の期待値、Import用ZIP生成、API・ブラウザの自動検証を用意しています。RouterOS CHRでは実際のTCP通信・DNATに加え、4台構成でIPv4／IPv6のECMP通信256接続とexport再取り込みを照合しました。両経路許可と片経路拒否の判定を確認しています。Matrix・DiffでもIP familyを選択し、dual-stack構成を検証できます。確認範囲と未対応事項も明記しています。採取済みexportは通常CIでも回帰検証します。
+[検証ラボ](lab/README.md) には5ベンダー・8構成の合成configと変更前後の期待値があります。取り込み用のZIPを作る手順、APIとブラウザでの自動テスト、確認範囲と未対応事項も掲載しています。
+
+Ciscoの例では、[変更前](lab/scenarios/cisco/before/cisco.conf) と [変更後](lab/scenarios/cisco/after/cisco.conf) の設定を**別々に取り込み、2件のSnapshotを作ります**。MatrixまたはPathで、OFFICE（VLAN 10）からSERVER（VLAN 90）への通信を調べます。[期待値](lab/scenarios/cisco/expected.json) と比較してください。
+
+| 通信条件 | 変更前 | 変更後 |
+|---|---|---|
+| IPv4・TCP 443 | 許可 | 拒否 |
+| IPv4・TCP 22 | 拒否 | 拒否 |
+| IPv6・TCP 443 | 許可 | 許可 |
+
+[Snapshot Diff](#通信条件付きsnapshot-diff) でIPv4・TCP 443を指定すると、OFFICEの受信ACLの変更が通信にどう影響したかを確認できます。
+
+RouterOS CHRではTCP通信とDNATを実際に検証しました。4台構成ではIPv4・IPv6のECMP通信256接続と、設定のexportを再度取り込んだ解析結果を照合し、両経路で許可する場合と片経路で拒否する場合を確認しました。採取済みのexportは通常のCIでも回帰テストに使います。
 
 ### テスト
 
@@ -251,19 +302,29 @@ LinuxでブラウザのOS依存ライブラリも必要な場合は、CIと同�
 NETPOLICY_TEST_PYTHON=../.venv/bin/python npm run test:integration
 ```
 
-上のPython指定はBackendディレクトリから解決されます。仮想環境を有効化済みなら `npm run test:integration` のみでも実行できます。統合テストはポート18000 / 15173と一時SQLiteを使い、既存サーバーを再利用しません。Import、再読込、Matrix、Path、再Import、Diff、JSON Export、Snapshot切り替え・名前変更・削除・バックアップ・復元をAPIのモックなしで確認します。
+`NETPOLICY_TEST_PYTHON` の相対パスは `backend` を基準に解決します。仮想環境を有効にしていれば `npm run test:integration` だけで実行できます。
 
-GitHub ActionsではBackendテスト、Frontendビルド・画面E2E・実API統合テスト、Compose起動後のnginx経由ImportとBackend再起動後の保存確認を実行します。`scripts/container_smoke.py` は合成Snapshotを作るため、検証専用環境だけで使用してください。基盤の検証は [2026-10-03の記録](docs/verification-2026-10-03.md)、合成configとネイティブRouterOSの検証は [2026-10-05の記録](docs/verification-2026-10-05.md)、IPv6・ECMP実通信の検証は [2026-10-15の記録](docs/verification-2026-10-15.md) にまとめています。
+統合テストはポート18000と15173、一時SQLiteデータベースを使い、専用のサーバーを起動します。実際のAPIで取り込み、再読み込み、Matrix、Path、再取り込み、Diff、JSON出力を確認します。Snapshotの切り替え、名前変更、削除、バックアップ、復元も対象です。
+
+[GitHub Actions](.github/workflows/ci.yml) では上記のテストとビルドに加えて、Composeで起動し、nginx経由で取り込んだ設定がバックエンドの再起動後も残ることを確認します。`scripts/container_smoke.py` は合成Snapshotを作成するため、検証専用の環境で実行してください。
+
+過去の検証記録は [基盤（2026-10-03）](docs/verification-2026-10-03.md)、[合成configとネイティブRouterOS（2026-10-05）](docs/verification-2026-10-05.md)、[IPv6・ECMPの実通信（2026-10-15）](docs/verification-2026-10-15.md) にまとめています。
 
 ## 通信条件付きSnapshot Diff
 
-Snapshot Diffで比較元・比較先を選び、Protocol・Port・IP familyを選択して **条件を適用** を押します。入力欄は編集中の条件で、結果の上には適用済み条件を表示します。Protocol・Port・IP familyのいずれかを指定した場合は両SnapshotをPathと同じ処理で解析し、NAT・ECMP・経路変更も判定に反映します。Segment全体・新規通信・送信元port未指定が対象です。Protocol未指定でPortまたはIP familyを指定するとTCP・UDP・SCTPを評価します。PARTIAL・UNKNOWN・NO_ROUTEは許可や拒否と区別して表示します。全体判定がPARTIALのままでも、宛先範囲ごとの判定が変われば通信差分に表示します。「宛先範囲ごとの変更前後」でNAT前の範囲と判定を確認できます。新規許可・拒否の集計はSegment全体で確定したサービスが対象で、部分範囲の件数ではありません。
+比較元と比較先のSnapshotを選び、Protocol・Port・IP familyを指定して「条件を適用」を押します。**結果の上に表示されるのが適用済みの条件です。** 入力欄を編集しただけでは結果は変わりません。
 
-Policy・Networkの設定差分は通信条件で絞り込みません。Protocol・Portを空、IP familyを自動にして適用すると従来の設定概要へ戻ります。条件付き比較は全Segmentの組み合わせを解析するため、大規模構成では時間がかかる場合があります。APIは `GET /api/diff?before={id}&after={id}&protocol=tcp&port=443` です。
+いずれかの条件を指定すると、両方のSnapshotをPathと同じ処理で解析し、NAT、ECMP、経路の変更も判定に反映します。対象はセグメント全体の新規通信で、送信元ポートは未指定です。Protocolを空にしてPortかIP familyを指定すると、TCP・UDP・SCTPを評価します。全セグメントの組み合わせを解析するため、大規模な構成では時間がかかる場合があります。
+
+- **通信差分**では、許可・拒否と `PARTIAL`・`UNKNOWN`・`NO_ROUTE` を区別します。全体の判定が `PARTIAL` のままでも、一部の宛先で判定が変われば差分に表示します。
+- 「**宛先範囲ごとの変更前後**」では、NAT前の宛先範囲ごとに判定を比較できます。
+- **新規許可・新規拒否**は、セグメント全体で判定が確定したサービスを数えます。一部の範囲だけで判定が変わっても件数には含めません。
+
+PolicyとNetworkの設定差分は通信条件の影響を受けません。設定概要に戻すにはProtocolとPortを空にし、IP familyを「自動」にして条件を適用します。APIでTCP 443を比較する場合は `GET /api/diff?before={id}&after={id}&protocol=tcp&port=443` を使います。
 
 ## API
 
-Snapshotに対する読み取りAPIは、`snapshot_id` を省略すると最新Snapshotを使います。実際のIDは一覧APIで取得してください。存在しない・削除済みのIDを指定すると404を返します。完全な引数・スキーマは開発用APIの `/docs` で確認できます。
+`snapshot_id` を受け取る読み取りAPIでは、省略すると最新のSnapshotを使います。IDは `GET /api/snapshots` で取得できます。存在しないIDや削除済みのIDを指定すると404を返します。引数とスキーマは [開発用APIの仕様](http://localhost:8000/docs) で確認できます。
 
 | Method | Endpoint | 用途 |
 |---|---|---|
@@ -288,15 +349,22 @@ Snapshotに対する読み取りAPIは、`snapshot_id` を省略すると最新S
 | GET | `/api/parser/warnings` | Warning / Unsupported |
 | GET | `/api/parser/capabilities` | Parser対応機能 |
 
-Matrixは `/api/matrix?protocol=tcp&port=443` のように条件を指定します。レスポンスの `evaluation` は条件指定時に `path`、未指定時に `policy_summary` です。Portは0〜65535で、ICMPなどportを使わないProtocolとの併用はできません。
+Matrixの一覧・詳細とDiffでは、IPv4は `ip_version=4`、IPv6は `ip_version=6` を指定します。省略すると自動で判定します。選択したIP familyはレスポンスにも含まれます。
 
-Matrix一覧・詳細とDiffのAPIは `ip_version=4` または `ip_version=6` に対応し、省略時は従来動作です。例: `/api/matrix?protocol=tcp&port=443&ip_version=6`。全条件未指定は設定概要、familyのみ指定はTCP・UDP・SCTPの経路評価です。選択familyはMatrix・Diffのレスポンスにも含まれます。
+Matrixの `evaluation` は、通信条件を指定しない場合は `policy_summary`、`/api/matrix?protocol=tcp&port=443` のように条件を指定すると `path` です。IP familyだけを指定するとTCP・UDP・SCTPを評価します。Portは0〜65535で、ICMPなどポートを使わないプロトコルとは併用できません。
 
-Path解析は `src` / `dst` にSegment IDを指定し、`protocol`、`port`、`source_port`、`ip_version`、`source_ip`、`destination_ip`、`state`、`assume_session`、`icmp_type` を必要に応じて渡します。
+Pathでは `src` と `dst` にセグメントIDを指定します。[検証ラボのCiscoの例](lab/scenarios/cisco/expected.json) で最新のSnapshotを調べる場合は、次のリクエストを使います。
+
+```http
+GET /api/reachability?src=cisco-lab-vlan-10&dst=cisco-lab-vlan-90&protocol=tcp&port=443&ip_version=4&source_mode=ingress
+```
+
+画面で通常の入口を選んだ場合と同じように、別のルーター配下の `source_ip` を指定するには `source_mode=ingress` を使います。省略時は `source_mode=segment` となり、送信元セグメント外のIPは指定できません。必要に応じて `destination_ip`、`source_port`、`state`、`assume_session`、`icmp_type` も指定できます。
 
 | Pathレスポンス | 内容 |
 |---|---|
 | `result` | 候補経路を集約した判定 |
+| `ingress_acl` | `source_mode=ingress` のときの入口ACLの評価。経路全体の判定は `result` で確認 |
 | `paths` | 経路ごとの判定、path、steps、flow、理由 |
 | `paths_complete` | 探索上限による打ち切りがないか。実ネットワーク全体の把握を意味しない |
 | `path` / `steps` / `flow` | 互換用の先頭経路。複数候補全体を表さない |
@@ -304,7 +372,7 @@ Path解析は `src` / `dst` にSegment IDを指定し、`protocol`、`port`、`s
 | hopの `packet_in` / `packet_out` | 受信時／処理後の通信情報 |
 | NAT効果の `before` / `after` / `applied` | 変換前後と適用の有無 |
 
-Importはmultipartの `files`（複数可）、任意の `snapshot_name`、ファイル名をキーにしたJSON文字列の `parser_ids` / `sites` を受け取ります。検出APIのみ単一の `file` を使用します。
+Importはmultipartの `files`（複数可）、任意の `snapshot_name` と共通の `parser_id`、ファイル名をキーにしたJSON文字列の `parser_ids` / `sites` を受け取ります。ファイルごとの `parser_ids` が共通の `parser_id` より優先されます。単一configの検出には `file` を使います。
 
 ## 内部構成とParser追加
 
@@ -320,6 +388,8 @@ Config → Parser Registry → Network OS Parser → CanonicalConfig
 
 SnapshotStore → マスク済みconfig・Canonical ModelをSQLiteへ保存
 ```
+
+図の処理順は一例です。受信ACLやNATを評価する順序は[機器ごとのNATの説明](#nat)を参照してください。
 
 | 場所 | 役割 |
 |---|---|
