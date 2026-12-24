@@ -5,10 +5,20 @@
     box-shadow: 8px 0 30px #06100d35;
     transition: transform .2s ease;
   }
-  .sidebar-collapsed .sidebar { width: 238px; transform: translateX(-100%); }
-  .app>main,.sidebar-collapsed.app>main { margin-left: 0; width: 100%; }
-  .mobile-menu,.sidebar-collapsed .mobile-menu { left: 14px; top: 20px; }
-  header,.sidebar-collapsed header { height: 78px; padding: 0 18px 0 66px; }
+  .sidebar-collapsed .sidebar {
+    transform: translateX(-100%);
+    visibility: hidden;
+    box-shadow: none;
+    transition: transform .2s ease, visibility 0s .2s;
+  }
+  .app>main { margin-left: 0; width: 100%; }
+  .menu-backdrop {
+    position: fixed;
+    inset: var(--mobile-header-height) 0 0;
+    z-index: 19;
+    background: #06100d66;
+  }
+  html:has(.menu-backdrop) { overflow: hidden; }
   header small { display: none; }
   h1 { font-size: 20px; margin: 0; }
   .overview { grid-template-columns: repeat(2,1fr); }

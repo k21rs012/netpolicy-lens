@@ -1,3 +1,4 @@
+import type { useSidebar } from "../hooks/useSidebar";
 import { Activity, Braces, Database, GitCompareArrows, LayoutGrid, Network, Route, Server, ShieldCheck, Wifi } from "lucide-react";
 
 export const nav = [
@@ -11,13 +12,13 @@ export const nav = [
   ["capabilities", "対応状況", Activity],
 ] as const;
 
-export function Sidebar({ page, setPage, sidebarCollapsed }: {
+export function Sidebar({ page, setPage, sidebar }: {
   page: string;
   setPage: (page: string) => void;
-  sidebarCollapsed: boolean;
+  sidebar: ReturnType<typeof useSidebar>;
 }) {
   return (
-    <aside className="sidebar" id="main-sidebar">
+    <aside ref={sidebar.sidebarRef} className="sidebar" id="main-sidebar" inert={sidebar.mobile && !sidebar.open}>
       <div className="brand">
         <div>
           <Network />
@@ -31,13 +32,17 @@ export function Sidebar({ page, setPage, sidebarCollapsed }: {
         {nav.map(([id, label, Icon]) => (
           <button
             aria-current={page === id ? "page" : undefined}
-            title={sidebarCollapsed ? label : undefined}
+            title={sidebar.collapsed ? label : undefined}
             className={page === id ? "active" : ""}
-            onClick={() => setPage(id)}
+            onClick={() => {
+              if (id !== page) window.scrollTo(0, 0);
+              setPage(id);
+              if (sidebar.open) sidebar.close();
+            }}
             key={id}
           >
             <Icon />
-            {label}
+            <span className="nav-label">{label}</span>
             {id === "debug" && <span className="beta">JSON</span>}
           </button>
         ))}

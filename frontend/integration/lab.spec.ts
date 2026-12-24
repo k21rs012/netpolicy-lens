@@ -69,12 +69,12 @@ test('dual-stack Matrix・Diffは選択したfamilyでPathと一致する', asyn
     await page.getByRole('button', { name: '詳細を閉じる' }).click();
   }
   await page.setViewportSize({ width: 390, height: 1000 });
-  await page.getByRole('button', { name: 'メニューを畳む' }).click();
+  await expect(page.locator(".sidebar-toggle")).toHaveAttribute("aria-expanded", "false");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: '/tmp/netpolicy-family-matrix.png', fullPage: true, animations: 'disabled' });
   await page.getByRole('button', { name: 'メニューを開く' }).click();
   await page.getByRole('button', { name: 'Snapshot Diff' }).click();
-  await page.getByRole('button', { name: 'メニューを畳む' }).click();
+  await expect(page.locator(".sidebar-toggle")).toHaveAttribute("aria-expanded", "false");
   await page.getByLabel('比較元Snapshot').selectOption(ids.before);
   await page.getByLabel('比較先Snapshot').selectOption(ids.after);
   await page.getByLabel('比較Protocol').selectOption('tcp');

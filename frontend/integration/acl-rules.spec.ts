@@ -25,7 +25,7 @@ for (const width of [390, 1280]) test(`ACL設定をMatrixとPathで確認 ${widt
       if (width < 700) await page.getByRole('button', { name: 'メニューを開く' }).click();
       await page.getByRole('button', { name: 'Topology / Path' }).click();
     }
-    if (width < 700 && await page.getByRole('button', { name: 'メニューを畳む' }).isVisible()) await page.getByRole('button', { name: 'メニューを畳む' }).click();
+    if (width < 700) await expect(page.locator(".sidebar-toggle")).toHaveAttribute("aria-expanded", "false");
     const panel = page.getByRole('region', { name: '設定上のACL・Policy' });
     await panel.locator('.policy-rules-disclosure > summary').click();
     await expect(panel.locator('.policy-rule-card')).toHaveCount(1);
@@ -53,7 +53,7 @@ for (const width of [390, 1280]) test(`未登録の送信元IPで入口ACLを判
   await page.getByLabel('解析対象Snapshot').selectOption((await response.json()).snapshot_id);
   if (width < 700) await page.getByRole('button', { name: 'メニューを開く' }).click();
   await page.getByRole('button', { name: 'Topology / Path' }).click();
-  if (width < 700) await page.getByRole('button', { name: 'メニューを畳む' }).click();
+    if (width < 700) await expect(page.locator(".sidebar-toggle")).toHaveAttribute("aria-expanded", "false");
   await page.getByLabel('Source', { exact: true }).selectOption('acl-lab-port-channel1-100');
   await page.getByLabel('Destination', { exact: true }).selectOption('acl-lab-gigabitethernet0-0');
   for (const [source, verdict] of [['198.51.100.10','許可'], ['198.51.100.9','拒否']]) {

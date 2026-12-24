@@ -89,7 +89,7 @@ test("モバイルでサイドバーを開閉できる", async ({ page }) => {
   await page.reload();
   await page.getByRole("button", { name: "メニューを開く" }).click();
   await expect(page.locator(".app")).not.toHaveClass(/sidebar-collapsed/);
-  await page.getByRole("button", { name: "メニューを畳む" }).click();
+  await page.getByRole("button", { name: "メニューを閉じる" }).click();
   await expect(page.locator(".app")).toHaveClass(/sidebar-collapsed/);
 });
 
@@ -205,7 +205,7 @@ for (const width of [390, 1280]) {
     } }));
     if (width < 768) await page.getByRole("button", { name: "メニューを開く" }).click();
     await page.getByRole("button", { name: "Topology / Path" }).click();
-    if (width < 768) await page.getByRole("button", { name: "メニューを畳む" }).click();
+    if (width < 768) await expect(page.locator(".sidebar-toggle")).toHaveAttribute("aria-expanded", "false");
     await page.getByRole("button", { name: "経路を解析" }).click();
     await expect(page.getByText(/NAT: DNAT-WEB/)).toContainText("適用済み");
     await expect(page.getByText(/NAT: DNAT-WEB/)).toContainText("変換前: 10.0.1.10/32 (port 12345) → 203.0.113.10/32 (port 8443)");
@@ -342,6 +342,7 @@ for (const width of [390, 1280]) {
       expect(sidebar!.y).toBeGreaterThanOrEqual(header!.y + header!.height);
     }
     await page.screenshot({ path: testInfo.outputPath("sidebar-control.png"), animations: "disabled" });
+    if (width < 900) await toggle.click();
     await page.getByRole("switch", { name: "ダークモード" }).click();
     await page.screenshot({ path: testInfo.outputPath("sidebar-control-dark.png"), animations: "disabled" });
   });
@@ -362,7 +363,7 @@ test("機器自身をSourceとDestinationに選んで解析できる", async ({ 
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 900 });
     if (width === 390) {
-      await page.getByRole("button", { name: "メニューを畳む" }).click();
+      await expect(page.locator(".sidebar-toggle")).toHaveAttribute("aria-expanded", "false");
       await expect.poll(async () => page.locator(".sidebar").evaluate(el => el.getBoundingClientRect().right)).toBeLessThanOrEqual(0);
     }
     for (const colorScheme of ["light", "dark"] as const) {
@@ -398,8 +399,8 @@ function queriedMatrix(port: string, result: "ALLOW" | "DENY" | "PARTIAL" | "NO_
 for (const width of [390, 1280]) {
 test(`Matrixの通信条件・判定根拠・経路なしを表示する（${width}px）`, async ({ page }, testInfo) => {
   await page.setViewportSize({ width, height: 900 });
-  if (width < 900 && !await page.locator(".app").evaluate(el => el.classList.contains("sidebar-collapsed")))
-    await page.getByRole("button", { name: "メニューを畳む" }).click();
+  if (width < 900)
+    await expect(page.locator(".sidebar-toggle")).toHaveAttribute("aria-expanded", "false");
   await page.route("**/api/matrix?**", async route => {
     const port = new URL(route.request().url()).searchParams.get("port") || "443";
     await route.fulfill({ json: queriedMatrix(port, port === "443" ? "PARTIAL" : "NO_ROUTE") });
@@ -483,7 +484,7 @@ for (const theme of ["light", "dark"]) {
       } }));
       if (width < 600) await page.getByRole("button", { name: "メニューを開く" }).click();
       await page.getByRole("button", { name: "Topology / Path" }).click();
-      if (width < 600) await page.getByRole("button", { name: "メニューを畳む" }).click();
+      if (width < 600) await expect(page.locator(".sidebar-toggle")).toHaveAttribute("aria-expanded", "false");
       await page.getByRole("button", { name: "経路を解析" }).click();
       await expect(page.getByRole("group", { name: "候補経路" })).toBeVisible();
       await expect(page.getByRole("button", { name: "経路 1: ALLOW", exact: true })).toHaveAttribute("aria-pressed", "true");
@@ -545,8 +546,8 @@ for (const width of [390, 1440]) {
       } });
     });
     await page.reload();
-    if (width < 600 && !await page.locator(".app").evaluate(el => el.classList.contains("sidebar-collapsed")))
-      await page.getByRole("button", { name: "メニューを畳む" }).click();
+    if (width < 600)
+      await expect(page.locator(".sidebar-toggle")).toHaveAttribute("aria-expanded", "false");
     await expect(page.locator(".matrix tbody tr")).toHaveCount(25);
     await expect(page.locator(".matrix td")).toHaveCount(625);
     expect(requests[0].searchParams.get("limit")).toBe("25");
@@ -603,8 +604,8 @@ for (const width of [390, 1440]) {
     await page.route("**/api/snapshots", route => route.fulfill({ json: [{ id: "snap-1", name, created_at: "2026-10-04T00:00:00Z", parser_version: "1", device_count: 2 }] }));
     await page.route("**/api/snapshots/snap-1", route => route.fulfill({ status: 500, body: "delete failed" }));
     await page.reload();
-    if (width < 600 && !await page.locator(".app").evaluate(el => el.classList.contains("sidebar-collapsed")))
-      await page.getByRole("button", { name: "メニューを畳む" }).click();
+    if (width < 600)
+      await expect(page.locator(".sidebar-toggle")).toHaveAttribute("aria-expanded", "false");
     if (width === 1440) await page.evaluate(() => document.documentElement.dataset.theme = "dark");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.getByRole("button", { name: "履歴を管理" }).click();
@@ -631,8 +632,9 @@ for (const width of [390, 1440]) {
         summary: { new_allow: 0, new_deny: 0, changed_rules: 0, added_rules: 0, removed_rules: 0, network_changes: 0 }, communications: [], policies: [], network: [] } });
     });
     await page.reload();
+    if (width < 600) await page.getByRole("button", { name: "メニューを開く" }).click();
     await page.getByRole("button", { name: "Snapshot Diff" }).click();
-    if (width < 600) await page.getByRole("button", { name: "メニューを畳む" }).click();
+    if (width < 600) await expect(page.locator(".sidebar-toggle")).toHaveAttribute("aria-expanded", "false");
     if (width === 1440) await page.evaluate(() => document.documentElement.dataset.theme = "dark");
     await page.getByLabel("比較Protocol").selectOption("tcp");
     await page.getByLabel("比較Port").fill("443");
@@ -682,4 +684,38 @@ test('Matrixのページと検索はIP familyを引き継ぐ', async ({ page }) 
   await page.getByLabel('Segmentを検索').fill('S25');
   await expect(page.locator('.matrix td')).toHaveCount(1);
   expect(requests.at(-1)?.searchParams.get('ip_version')).toBe('6');
+});
+
+test("PCの折り畳み設定とモバイルの開閉は独立する", async ({ page }) => {
+  const toggle = page.locator(".sidebar-toggle");
+  const nav = page.getByRole("navigation", { name: "メインナビゲーション" });
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await page.setViewportSize({ width: 900, height: 780 });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(nav).toBeHidden();
+  await toggle.click();
+  await expect(nav.locator('[aria-current="page"]')).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(toggle).toBeFocused();
+  await expect(nav).toBeHidden();
+  await toggle.click();
+  await page.mouse.click(350, 300);
+  await expect(nav).toBeHidden();
+  await toggle.click();
+  await nav.getByRole("button", { name: "Topology / Path" }).click();
+  await expect(nav).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Topology / Path" })).toBeVisible();
+  await toggle.click();
+  await page.reload();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await page.setViewportSize({ width: 1280, height: 780 });
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await toggle.click();
+  await page.reload();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(nav.getByRole("button", { name: "Topology / Path" })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 780 });
+  await toggle.click();
+  await page.setViewportSize({ width: 1280, height: 780 });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
 });

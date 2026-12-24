@@ -221,8 +221,7 @@ test("実API: Policyの宛先範囲をPath・Matrix・Diffで比較できる", a
   await expect(row.locator(".diff-ranges")).toContainText("10.0.9.128/25");
   await expect(row.locator(".diff-ranges")).toContainText("10.0.9.0/25");
   await page.setViewportSize({ width: 390, height: 1000 });
-  if (!await page.locator(".app").evaluate(el => el.classList.contains("sidebar-collapsed")))
-    await page.getByRole("button", { name: "メニューを畳む" }).click();
+  await expect(page.locator(".sidebar-toggle")).toHaveAttribute("aria-expanded", "false");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: "/tmp/netpolicy-policy-range-diff.png", fullPage: true, animations: "disabled" });
@@ -254,8 +253,7 @@ test("実API: Snapshotをバックアップし、削除後に復元できる", a
   await expect(page.getByRole("region", { name: "Snapshotの復元" })).toContainText("backup-source");
   await page.getByLabel("復元後のSnapshot名").fill("復元した構成");
   await page.setViewportSize({ width: 390, height: 1000 });
-  if (!await page.locator(".app").evaluate(el => el.classList.contains("sidebar-collapsed")))
-    await page.getByRole("button", { name: "メニューを畳む" }).click();
+  await expect(page.locator(".sidebar-toggle")).toHaveAttribute("aria-expanded", "false");
   await page.evaluate(() => window.scrollTo(0, 0));
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: "/tmp/netpolicy-restore-preview.png", fullPage: true, animations: "disabled" });

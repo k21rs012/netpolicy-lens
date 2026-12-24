@@ -9,6 +9,9 @@ import {
   Filter,
   GitCompareArrows,
   Menu,
+  X,
+  PanelLeftClose,
+  PanelLeftOpen,
   Moon,
   Sun,
   Network,
@@ -18,6 +21,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { ImportDialog } from "./components/ImportDialog";
+import { useSidebar } from "./hooks/useSidebar";
 import { Sidebar, nav } from "./components/Sidebar";
 import { Detail } from "./components/MatrixDetail";
 import { Empty, Matrix } from "./components/Matrix";
@@ -34,13 +38,9 @@ import type { Cell, Device } from "./types";
 export default function App() {
   const { theme, toggleTheme } = useTheme();
   const [page, setPage] = useState("matrix");
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
-    let saved = null;
-    try { saved = localStorage.getItem("netpolicy-sidebar-collapsed"); } catch {}
-    return saved === null
-      ? window.matchMedia("(max-width: 900px)").matches
-      : saved === "1";
-  });
+  const sidebar = useSidebar();
+  const MenuIcon = sidebar.mobile ? (sidebar.open ? X : Menu)
+    : (sidebar.collapsed ? PanelLeftOpen : PanelLeftClose);
   const {
     matrix, devices, policies, capabilities, debug, snapshots, loading,
     protocol, setProtocol, port, setPort, ipVersion, setIpVersion, error, refresh, loadSample, revision, debugLoading, snapshotId, selectSnapshot, snapshotLoading,
@@ -51,11 +51,6 @@ export default function App() {
   const [selectedDevice, setSelectedDevice] = useState<Device | null>(null);
   useEffect(() => setSelectedDevice(null), [revision]);
   const [dialog, setDialog] = useState(false);
-  useEffect(() => {
-    try {
-      localStorage.setItem("netpolicy-sidebar-collapsed", sidebarCollapsed ? "1" : "0");
-    } catch {}
-  }, [sidebarCollapsed]);
   const title = nav.find((n) => n[0] === page)?.[1];
   const stats = useMemo(
     () => ({
@@ -66,27 +61,31 @@ export default function App() {
     [visibleCells],
   );
   return (
-    <div className={`app ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
-      <Sidebar page={page} setPage={setPage} sidebarCollapsed={sidebarCollapsed} />
+    <div className={`app ${sidebar.collapsed ? "sidebar-collapsed" : ""}`}>
+      {sidebar.open && <div className="menu-backdrop" aria-hidden="true" onClick={sidebar.close} />}
+      <Sidebar page={page} sidebar={sidebar} setPage={setPage} />
       <main>
-        <header className="app-header">
+        <header className="app-header" onClick={event => {
+          if (sidebar.open && !sidebar.toggleRef.current?.contains(event.target as Node)) sidebar.close();
+        }}>
           <div className="header-leading">
             <button
               className="sidebar-toggle icon"
               aria-controls="main-sidebar"
-              aria-expanded={!sidebarCollapsed}
-              aria-label={sidebarCollapsed ? "メニューを開く" : "メニューを畳む"}
-              title={sidebarCollapsed ? "メニューを開く" : "メニューを畳む"}
-              onClick={() => setSidebarCollapsed((value) => !value)}
+              ref={sidebar.toggleRef}
+              aria-expanded={!sidebar.collapsed}
+              aria-label={sidebar.label}
+              title={sidebar.label}
+              onClick={sidebar.toggle}
             >
-              <Menu />
+              <MenuIcon />
             </button>
             <div className="header-title">
               <small>NETWORK ANALYSIS</small>
               <h1>{title}</h1>
             </div>
           </div>
-          <div className="header-actions">
+          <div className="header-actions" inert={sidebar.open}>
             <button className="icon" role="switch" aria-checked={theme === "dark"}
               aria-label="ダークモード" title={theme === "dark" ? "ライトモードに切り替え" : "ダークモードに切り替え"}
               onClick={toggleTheme}>
@@ -106,122 +105,124 @@ export default function App() {
             </button>
           </div>
         </header>
-        {!!snapshots.length && <div className="snapshot-selector">
-          <label htmlFor="active-snapshot">解析対象Snapshot</label>
-          <select id="active-snapshot" aria-label="解析対象Snapshot" value={snapshotId}
-            onChange={event => void selectSnapshot(event.target.value)}>
-            {snapshots.map(snapshot => <option key={snapshot.id} value={snapshot.id}>{snapshot.name} · {new Date(snapshot.created_at).toLocaleString()}</option>)}
-          </select>
-          <button onClick={() => setPage("snapshots")}>履歴を管理</button>
-        </div>}
-        {error && (
-          <div className="diff-note error" role="alert">
-            <AlertTriangle />
-            データを読み込めませんでした: {error}
-          </div>
-        )}
-        {page === "matrix" && (
-          <>
-            <div className="overview">
-              <div>
-                <span>Segments</span>
-                <b>{matrix.segments.length}</b>
-                <Network />
-              </div>
-              <div>
-                <span>許可（表示範囲）</span>
-                <b>{stats.allow}</b>
-                <Check />
-              </div>
-              <div>
-                <span>拒否（表示範囲）</span>
-                <b>{stats.deny}</b>
-                <ShieldCheck />
-              </div>
-              <div>
-                <span>要確認（表示範囲）</span>
-                <b>{stats.unknown}</b>
-                <CircleHelp />
-              </div>
+        <div className="page-content" inert={sidebar.open}>
+          {!!snapshots.length && <div className="snapshot-selector">
+            <label htmlFor="active-snapshot">解析対象Snapshot</label>
+            <select id="active-snapshot" aria-label="解析対象Snapshot" value={snapshotId}
+              onChange={event => void selectSnapshot(event.target.value)}>
+              {snapshots.map(snapshot => <option key={snapshot.id} value={snapshot.id}>{snapshot.name} · {new Date(snapshot.created_at).toLocaleString()}</option>)}
+            </select>
+            <button onClick={() => setPage("snapshots")}>履歴を管理</button>
+          </div>}
+          {error && (
+            <div className="diff-note error" role="alert">
+              <AlertTriangle />
+              データを読み込めませんでした: {error}
             </div>
-            <div className="matrix-tools">
-              <div>
-                <Filter />
-                <b>通信条件</b>
+          )}
+          {page === "matrix" && (
+            <>
+              <div className="overview">
+                <div>
+                  <span>Segments</span>
+                  <b>{matrix.segments.length}</b>
+                  <Network />
+                </div>
+                <div>
+                  <span>許可（表示範囲）</span>
+                  <b>{stats.allow}</b>
+                  <Check />
+                </div>
+                <div>
+                  <span>拒否（表示範囲）</span>
+                  <b>{stats.deny}</b>
+                  <ShieldCheck />
+                </div>
+                <div>
+                  <span>要確認（表示範囲）</span>
+                  <b>{stats.unknown}</b>
+                  <CircleHelp />
+                </div>
               </div>
-              <label>
-                Protocol
-                <select
-                  aria-label="プロトコル"
-                  value={protocol}
-                  onChange={(e) => { setProtocol(e.target.value); if (["icmp", "icmpv6"].includes(e.target.value)) setPort(""); }}
-                >
-                  <option value="">ALL</option>
-                  <option>tcp</option>
-                  <option>udp</option>
-                  <option>icmp</option>
-                  <option>icmpv6</option>
-                </select>
-              </label>
-              <label>
-                Port
-                <input
-                  aria-label="ポート"
-                  disabled={["icmp", "icmpv6"].includes(protocol)}
-                  inputMode="numeric"
-                  value={port}
-                  onChange={(e) => setPort(e.target.value)}
-                  placeholder="any"
-                />
-              </label>
-              <label>IP family
-                <select aria-label="Matrix IP family" value={ipVersion} onChange={e => setIpVersion(e.target.value)}>
-                  <option value="">自動</option><option value="4">IPv4</option><option value="6">IPv6</option>
-                </select>
-              </label>
-              <span className="snapshot">
-                <Clock3 />
-                {snapshots.find(s => s.id === matrix.snapshot_id)?.name || (matrix.snapshot_id ? "Snapshot" : "No snapshot")}
-              </span>
-            </div>
-            {loading ? (
-              <div className="loading">
-                <RefreshCw className="spin" />
-                解析結果を読み込み中
+              <div className="matrix-tools">
+                <div>
+                  <Filter />
+                  <b>通信条件</b>
+                </div>
+                <label>
+                  Protocol
+                  <select
+                    aria-label="プロトコル"
+                    value={protocol}
+                    onChange={(e) => { setProtocol(e.target.value); if (["icmp", "icmpv6"].includes(e.target.value)) setPort(""); }}
+                  >
+                    <option value="">ALL</option>
+                    <option>tcp</option>
+                    <option>udp</option>
+                    <option>icmp</option>
+                    <option>icmpv6</option>
+                  </select>
+                </label>
+                <label>
+                  Port
+                  <input
+                    aria-label="ポート"
+                    disabled={["icmp", "icmpv6"].includes(protocol)}
+                    inputMode="numeric"
+                    value={port}
+                    onChange={(e) => setPort(e.target.value)}
+                    placeholder="any"
+                  />
+                </label>
+                <label>IP family
+                  <select aria-label="Matrix IP family" value={ipVersion} onChange={e => setIpVersion(e.target.value)}>
+                    <option value="">自動</option><option value="4">IPv4</option><option value="6">IPv6</option>
+                  </select>
+                </label>
+                <span className="snapshot">
+                  <Clock3 />
+                  {snapshots.find(s => s.id === matrix.snapshot_id)?.name || (matrix.snapshot_id ? "Snapshot" : "No snapshot")}
+                </span>
               </div>
-            ) : error ? null : matrix.segments.length ? (
-              <Matrix devices={devices} data={matrix} onCell={setSelected} onVisibleCells={setVisibleCells} />
-            ) : (
-              <Empty load={loadSample} />
-            )}
-          </>
-        )}
-        {(page === "matrix" || page === "topology") && !snapshotLoading && !loading && !error && (
-          <PolicyRules key={`${revision}:${snapshotId}:${page}`} items={policies} />
-        )}
-        {page === "topology" && !snapshotLoading && <TopologyView key={`${revision}:${snapshotId}`} snapshotId={snapshotId} />}
-        {page === "diff" && <SnapshotDiff key={`${revision}:${snapshots[0]?.id}`} snapshots={snapshots} />}{" "}
-        {page === "snapshots" && <Snapshots items={snapshots} selected={snapshotId} select={selectSnapshot} refresh={() => refresh()} />}
-        {page === "policies" && <Policies items={policies} />}{" "}
-        {page === "devices" && (
-          <Devices items={devices} onSelect={setSelectedDevice} />
-        )}{" "}
-        {page === "capabilities" && <Capabilities items={capabilities} />}{" "}
-        {page === "debug" && ((debugLoading || snapshotLoading) ? <div className="loading" role="status">解析情報を読み込み中</div> : error ? null : <Debug key={revision} data={debug} />)}
-        <footer className="main-footer">
-          <span>
-            <Database />
-            SQLite snapshot
-          </span>
-          <span>
-            <GitCompareArrows />
-            Snapshot diff active
-          </span>
-          <span>
-            <Route />
-            Multi-hop path analysis
-          </span>
-        </footer>
+              {loading ? (
+                <div className="loading">
+                  <RefreshCw className="spin" />
+                  解析結果を読み込み中
+                </div>
+              ) : error ? null : matrix.segments.length ? (
+                <Matrix devices={devices} data={matrix} onCell={setSelected} onVisibleCells={setVisibleCells} />
+              ) : (
+                <Empty load={loadSample} />
+              )}
+            </>
+          )}
+          {(page === "matrix" || page === "topology") && !snapshotLoading && !loading && !error && (
+            <PolicyRules key={`${revision}:${snapshotId}:${page}`} items={policies} />
+          )}
+          {page === "topology" && !snapshotLoading && <TopologyView key={`${revision}:${snapshotId}`} snapshotId={snapshotId} />}
+          {page === "diff" && <SnapshotDiff key={`${revision}:${snapshots[0]?.id}`} snapshots={snapshots} />}{" "}
+          {page === "snapshots" && <Snapshots items={snapshots} selected={snapshotId} select={selectSnapshot} refresh={() => refresh()} />}
+          {page === "policies" && <Policies items={policies} />}{" "}
+          {page === "devices" && (
+            <Devices items={devices} onSelect={setSelectedDevice} />
+          )}{" "}
+          {page === "capabilities" && <Capabilities items={capabilities} />}{" "}
+          {page === "debug" && ((debugLoading || snapshotLoading) ? <div className="loading" role="status">解析情報を読み込み中</div> : error ? null : <Debug key={revision} data={debug} />)}
+          <footer className="main-footer">
+            <span>
+              <Database />
+              SQLite snapshot
+            </span>
+            <span>
+              <GitCompareArrows />
+              Snapshot diff active
+            </span>
+            <span>
+              <Route />
+              Multi-hop path analysis
+            </span>
+          </footer>
+        </div>
       </main>
       {selected && (
         <>
