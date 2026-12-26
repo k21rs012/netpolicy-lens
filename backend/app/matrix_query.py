@@ -87,13 +87,20 @@ def build_query_matrix(
                 elif result["result"] == "DENY":
                     denied.append(label)
                 reasons.append(_reason(label, result))
+                if result.get("nat_preview"):
+                    traces.append({
+                        "device": src.device, "policy": "NAT対象の確認（経路未確定）", "action": "unknown",
+                        "sequence": None,
+                        "service": label, "result": "UNKNOWN", "reason": result["route_reason"],
+                        "nat": result["nat_preview"], "preview": True,
+                    })
                 for index, path in enumerate(result.get("paths") or [result], 1):
                     if path.get("destination_ranges"):
                         ranges.append({"addresses": path["destination_ranges"], "result": path["result"],
                                        "protocol": transport, "path_index": index,
                                        "reason": path.get("route_reason")})
                     for step in path["steps"]:
-                        for verdict in step["chains"] or [step]:
+                        for position, verdict in enumerate(step["chains"] or [step]):
                             policy = policies.get(verdict.get("policy"))
                             if policy:
                                 policy_ids.append(policy.id)
@@ -106,6 +113,8 @@ def build_query_matrix(
                                 "route": step["route"], "trace": verdict.get("trace"),
                                 "path_index": index, "path_result": path["result"], "next_hop": step.get("next_hop"),
                             })
+                            if position == 0 and step["nat"]:
+                                traces[-1]["nat"] = step["nat"]
             verdict = aggregate_verdicts(results)
             cells.append(MatrixCell(
                 source=src.id, destination=dst.id, result=verdict, evaluation="path",

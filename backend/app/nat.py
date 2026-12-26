@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import ipaddress
 
+from .cisco_nat import CISCO, cisco_nat_stage
+from .flow import create_flow
 from .models import CanonicalConfig, Segment
 from .policy_utils import port_matches
 from .reachability_models import NatEffect, Packet
@@ -34,6 +36,12 @@ def nat_effects(
     ip_version: int | None = None,
     packet: Packet | None = None,
 ) -> list[NatEffect]:
+    if config.device.network_os in CISCO:
+        current = packet or create_flow(ingress, egress, protocol, port, "new", source_port, ip_version).current
+        inbound = cisco_nat_stage(config, current, ingress, None, "destination", ())
+        if inbound.effects:
+            return inbound.effects
+        return cisco_nat_stage(config, current, ingress, egress, "source", ()).effects
     if packet is not None:
         protocol, port = packet.protocol, packet.destination_port
         source_port, ip_version = packet.source_port, packet.ip_version
@@ -73,10 +81,6 @@ def nat_effects(
         "panos": "NAT original packet match; policy uses pre-NAT zones and post-NAT destination",
         "vyos": "destination NAT → filter → source NAT",
         "routeros": "dstnat → filter → srcnat",
-        "ios": "interface direction dependent",
-        "ios-xe": "interface direction dependent",
-        "asa": "NAT before ACL route lookup (platform semantics)",
-        "ftd": "NAT before access policy route lookup (platform semantics)",
     }.get(config.device.network_os)
     for rule in rules:
         if rule.disabled:

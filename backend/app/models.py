@@ -68,6 +68,11 @@ class Segment(BaseModel):
     networks: list[str] = Field(default_factory=list)
     vrf: str | None = None
 
+    @property
+    def is_nat_endpoint(self) -> bool:
+        # A routed public IP is a query endpoint, never a link to a neighbor.
+        return self.type == "logical" and self.id.startswith(f"{self.device}-nat-")
+
 
 class Zone(BaseModel):
     device: str

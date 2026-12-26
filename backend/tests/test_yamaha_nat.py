@@ -121,7 +121,7 @@ def test_old_supported_model_requests_reimport_but_unsupported_os_does_not():
     config.nat = [NATRule(device=config.device.id, name='old', type='source',
         trace=Trace(source_file='old.conf', line_start=1, raw_config='old'))]
     assert '再取り込み' in inbound(config)['route_reason']
-    config.device.network_os = 'ios'
+    config.device.network_os = 'panos'
     assert '未対応' in inbound(config)['route_reason']
     assert '再取り込み' not in inbound(config)['route_reason']
 

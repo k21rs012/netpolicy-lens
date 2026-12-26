@@ -5,6 +5,7 @@ import ipaddress
 from .flow import create_flow
 from .networks import segment_networks
 from .ingress_acl import evaluate_ingress_acl
+from .cisco_nat import IOS, cisco_nat_stage
 from .analysis_context import AnalysisContext
 from .models import CanonicalConfig
 from .destination_ranges import trace_destination_ranges
@@ -45,6 +46,9 @@ def analyze_reachability(
                        networks=context.networks if context else segment_networks)
     ip_version = flow.current.ip_version
     base.update(flow=flow, ip_version=ip_version, icmp_type=icmp_type, source_mode=source_mode)
+    if segment_map[source].is_nat_endpoint:
+        return _result(**base, result="UNKNOWN",
+                       route_reason="NAT公開IPは宛先専用です。Sourceには入口Interfaceを指定してください")
     if source_mode == "ingress":
         ingress = segment_map[source]
         base["ingress_acl"] = evaluate_ingress_acl(config_map[ingress.device], ingress, flow.original)
@@ -53,7 +57,21 @@ def analyze_reachability(
     )):
         return _result(**base, result="UNKNOWN", route_reason="機器自身のIPアドレスをconfigから確認できません")
     if not flow.current.source_addresses or not flow.current.destination_addresses:
-        return _result(**base, result="UNKNOWN", route_reason="選択したIP familyのアドレスがSourceまたはDestinationにありません")
+        # For DHCP WANs there is no destination subnet and no verified route.
+        # Show only what the selected exit's NAT ACL tells us, never a translation.
+        ingress, exit_segment = segment_map[source], segment_map[destination]
+        config = config_map[ingress.device]
+        reason = "選択したIP familyのアドレスがSourceまたはDestinationにありません"
+        if (config.device.network_os in IOS and exit_segment.device == ingress.device
+                and config.nat and flow.current.source_addresses
+                and all(ipaddress.ip_network(n).version == 4 for n in flow.current.source_addresses)):
+            if any(r.semantics_version < 1 for r in config.nat if not r.disabled):
+                reason += "。旧NATモデルです。configを再取り込みしてください"
+            else:
+                candidate = cisco_nat_stage(config, flow.current, ingress, exit_segment, "source", ())
+                base["nat_preview"] = [e.model_copy(update={"applied": False, "after": None})
+                                       for e in candidate.effects if e.acl]
+        return _result(**base, result="UNKNOWN", route_reason=reason)
     # An explicit interface IP is host traffic even when its subnet was selected.
     if destination_ip:
         selected = segment_map[destination]

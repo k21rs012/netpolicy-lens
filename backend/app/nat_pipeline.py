@@ -3,13 +3,13 @@ from __future__ import annotations
 
 import ipaddress
 import re
-from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
 
 from .models import CanonicalConfig, NATRule, Segment
 from .destination_ranges import refine_boundaries
 from .policy_utils import SERVICE_PORTS, port_matches
-from .reachability_models import NatEffect, Packet
+from .reachability_models import NatEffect, NatStage, Packet
+from .cisco_nat import CISCO, cisco_nat_stage
 
 
 ORDERS = {
@@ -19,13 +19,6 @@ ORDERS = {
     "srx": "static/destination NAT → routing → policy → reverse static/source NAT",
     "fortios": "VIP DNAT → routing → policy → policy/central SNAT",
 }
-
-
-@dataclass
-class NatStage:
-    packet: Packet
-    effects: list[NatEffect] = field(default_factory=list)
-    blocked: bool = False
 
 
 def stage_of(rule: NATRule) -> str:
@@ -138,6 +131,8 @@ def _translate(config: CanonicalConfig, value: str, original: str, scope: tuple[
 def apply_nat_stage(config: CanonicalConfig, packet: Packet, ingress: Segment,
                     egress: Segment | None, stage: str, policy_id: str | None = None,
                     *, original_destination: tuple[str, ...] = ()) -> NatStage:
+    if config.device.network_os in CISCO:
+        return cisco_nat_stage(config, packet, ingress, egress, stage, original_destination)
     legacy = any(r.semantics_version < 1 and (r.trace or config.device.network_os == "rtx")
                  for r in config.nat if not r.disabled)
     if stage == "destination" and (config.device.network_os not in ORDERS or legacy):

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -21,6 +22,7 @@ class TopologyNode(BaseModel):
     network_os: str | None = None
     device: str | None = None
     segment_type: str | None = None
+    destination_only: bool = False
     networks: list[str] = Field(default_factory=list)
 
 
@@ -45,7 +47,15 @@ class TopologyData(BaseModel):
     summary: TopologySummary = Field(default_factory=TopologySummary)
 
 
+class NatAclMatch(BaseModel):
+    name: str
+    result: Literal["MATCH", "EXCLUDED", "PARTIAL"]
+    reason: str
+    trace: Trace | None = None
+
+
 class NatEffect(BaseModel):
+    acl: NatAclMatch | None = None
     name: str
     type: str
     translated_src: str | None = None
@@ -83,6 +93,14 @@ class Packet(BaseModel):
     icmp_type: int | None = Field(default=None, ge=0, le=255)
 
 
+@dataclass
+class NatStage:
+    packet: Packet
+    effects: list[NatEffect] = field(default_factory=list)
+    blocked: bool = False
+    expected_egress: tuple[str, ...] = ()
+
+
 class FlowState(BaseModel):
     model_config = ConfigDict(frozen=True)
     original: Packet
@@ -116,6 +134,7 @@ class PathResult(BaseModel):
 
 
 class ReachabilityResult(BaseModel):
+    nat_preview: list[NatEffect] = Field(default_factory=list)
     source_mode: Literal["segment", "ingress"] = "segment"
     ingress_acl: HopResult | None = None
     paths: list[PathResult] = Field(default_factory=list)

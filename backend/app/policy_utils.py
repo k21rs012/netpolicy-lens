@@ -4,7 +4,7 @@ from .models import Policy
 
 
 DEFINITION_ONLY_NETWORK_OSES = {
-    "ios", "ios-xe", "nx-os", "aos-cx", "eos", "alliedware-plus",
+    "ios", "ios-xe", "nx-os", "asa", "ftd", "aos-cx", "eos", "alliedware-plus",
     "rtx", "exos", "voss",
 }
 

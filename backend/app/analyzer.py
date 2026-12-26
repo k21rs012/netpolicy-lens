@@ -123,6 +123,10 @@ def build_matrix(configs: list[CanonicalConfig], source_ids: list[str] | None = 
     cells: list[MatrixCell] = []
     for src in sources:
         for dst in destinations:
+            if src.is_nat_endpoint:
+                cells.append(MatrixCell(source=src.id, destination=dst.id, result="UNKNOWN",
+                                        reason="NAT公開IPは宛先専用です。Sourceには入口Interfaceを指定してください"))
+                continue
             if src.id == dst.id:
                 cells.append(MatrixCell(source=src.id, destination=dst.id, result="SAME_SEGMENT")); continue
             matching = effective_policies(by_source.get(src.id, []), src, dst, ordered=True)

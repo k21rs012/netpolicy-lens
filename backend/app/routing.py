@@ -90,7 +90,7 @@ def route_candidates(config: CanonicalConfig, destination: Segment,
         visited = visited | {address}
         connected = []
         for segment in config.segments:
-            if segment.vrf != vrf:
+            if segment.vrf != vrf or segment.is_nat_endpoint:
                 continue
             for raw in segment.networks:
                 network = ipaddress.ip_network(raw, strict=False)

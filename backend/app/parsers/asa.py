@@ -3,12 +3,16 @@ from __future__ import annotations
 import re
 
 from ..models import (
-    AddressObject, CanonicalConfig, Confidence, Device, Interface, NATRule,
+    AddressObject, CanonicalConfig, Confidence, Device, Interface, Trace,
     ParserCapabilities, ParserWarning, Policy, Route, Segment, ServiceObject, Zone,
 )
+from .asa_nat import parse_asa_nat
 from .base import BaseConfigParser
 from .common import hostname_from, interface_networks, mask_to_prefix, network_value, slug
 from .registry import ParserRegistry
+
+
+FTD_HEADER = re.compile(r"(?mi)^(?:FTD Version|Firepower Threat Defense|: Device Manager Version)")
 
 
 class CiscoASABaseParser(BaseConfigParser):
@@ -21,9 +25,12 @@ class CiscoASABaseParser(BaseConfigParser):
 
     @classmethod
     def detect(cls, config: str) -> float:
+        if cls.network_os == "asa" and FTD_HEADER.search(config):
+            return 0.0
         score = 0.0
         score += 0.5 if re.search(r"(?mi)^(?:ASA Version|: Written by enable_15|Cryptochecksum:)", config) else 0
-        score += 0.2 if re.search(r"(?m)^nameif \S+", config) else 0
+        score += 0.2 if re.search(r"(?m)^[ \t]*nameif \S+", config) else 0
+        score += 0.25 if re.search(r"(?m)^[ \t]*nat \([^,]+,[^)]+\) ", config) else 0
         score += 0.15 if re.search(r"(?m)^access-group \S+ (?:in|out) interface \S+", config) else 0
         score += 0.15 if re.search(r"(?m)^object network \S+", config) else 0
         return min(score, 1.0)
@@ -57,12 +64,14 @@ class CiscoASABaseParser(BaseConfigParser):
                 trace=self.trace(number, body))
         action, protocol = tokens[0], tokens[1]
         ports = ["any"]
+        unresolved_service = False
         if protocol in {"object", "object-group"} and len(tokens) > 2:
             service = next((item for item in services or [] if item.name == tokens[2]), None)
             if service:
                 protocol = service.protocol; ports = service.ports or ["any"]; pos = 3
             else:
                 protocol = "any"; pos = 3
+                unresolved_service = True
         else:
             pos = 2
         src, pos = self._acl_address(tokens, pos)
@@ -78,8 +87,8 @@ class CiscoASABaseParser(BaseConfigParser):
         remaining = [token for token in remaining if token != "established"]
         return Policy(id=f"{device}:{name}:{sequence}", device=device, name=name,
             sequence=sequence, src=[src], dst=[dst], protocol=[protocol],
-            dst_ports=ports, action=action, states=states,
-            confidence=Confidence.PARTIAL if remaining else Confidence.EXACT,
+            dst_ports=ports, action=action, states=states, enabled="inactive" not in tokens,
+            confidence=Confidence.PARTIAL if remaining or unresolved_service else Confidence.EXACT,
             trace=self.trace(number, body))
 
     def parse(self) -> CanonicalConfig:
@@ -90,7 +99,7 @@ class CiscoASABaseParser(BaseConfigParser):
         interfaces: list[Interface] = []
         routes: list[Route] = []
         policies: list[Policy] = []
-        nat: list[NATRule] = []
+        nat_commands: list[tuple[str | None, Trace]] = []
         objects: list[AddressObject] = []
         services: list[ServiceObject] = []
         unsupported: list[ParserWarning] = []
@@ -106,18 +115,26 @@ class CiscoASABaseParser(BaseConfigParser):
                 current_if = Interface(device=device.id, name=match.group(1), trace=self.trace(number, raw))
                 interfaces.append(current_if); current_object = None; current_service = None; continue
             if match := re.match(r"object(?:-group)? network\s+(\S+)", line):
-                current_object = AddressObject(device=device.id, name=match.group(1), values=[])
-                objects.append(current_object); current_if = None; current_service = None; continue
+                # show running-config can reopen an object later for its NAT stanza.
+                current_object = next((obj for obj in objects if obj.name == match[1]), None)
+                if current_object is None:
+                    current_object = AddressObject(device=device.id, name=match[1], values=[])
+                    objects.append(current_object)
+                current_if = None; current_service = None; continue
             if match := re.match(r"object(?:-group)? service\s+(\S+)(?:\s+(tcp|udp|tcp-udp))?", line):
                 current_service = ServiceObject(device=device.id, name=match.group(1),
                     protocol=match.group(2) or "ip", ports=[])
                 services.append(current_service); current_if = None; current_object = None; continue
             if not raw.startswith((" ", "\t")):
                 current_if = None; current_object = None; current_service = None
+            if line.startswith("nat "):
+                nat_commands.append((current_object.name if current_object else None, self.trace(number, raw)))
+                continue
             if current_if:
                 if match := re.match(r"description\s+(.+)", line): current_if.description = match.group(1)
                 elif match := re.match(r"nameif\s+(\S+)", line): current_if.zone = match.group(1)
                 elif match := re.match(r"security-level\s+(\d+)", line): current_if.security_level = int(match.group(1))
+                elif line.startswith("ip address dhcp"): continue
                 elif match := re.match(r"ip address\s+(\S+)\s+(\S+)", line):
                     current_if.addresses.append(f"{match.group(1)}/{mask_to_prefix(match.group(2))}")
                 elif match := re.match(r"ipv6 address\s+(\S+)", line): current_if.addresses.append(match.group(1))
@@ -129,9 +146,6 @@ class CiscoASABaseParser(BaseConfigParser):
                 elif match := re.match(r"network-object host\s+(\S+)", line): current_object.values.append(network_value(match.group(1) + "/32"))
                 elif match := re.match(r"network-object object\s+(\S+)", line): current_object.values.append(match.group(1))
                 elif match := re.match(r"network-object\s+(\S+)\s+(\S+)", line): current_object.values.append(network_value(match.group(1), match.group(2)))
-                elif match := re.match(r"nat\s+\(([^,]+),([^\)]+)\)\s+(?:source\s+)?static\s+(\S+)", line):
-                    nat.append(NATRule(device=device.id, name=f"{current_object.name}-{number}", type="static",
-                        original_src=current_object.name, translated_src=match.group(3), trace=self.trace(number, raw)))
                 continue
             if current_service:
                 if match := re.match(r"service\s+(tcp|udp)(?:\s+source\s+\S+\s+\S+)?(?:\s+destination\s+(eq|range)\s+(.+))?", line):
@@ -144,7 +158,9 @@ class CiscoASABaseParser(BaseConfigParser):
                 continue
             if match := re.match(r"access-list\s+(\S+)\s+(.+)", line):
                 parsed = self._acl(device.id, match.group(1), match.group(2), number, len(policies) + 10, services)
-                if parsed: policies.append(parsed)
+                if parsed:
+                    parsed.trace = self.trace(number, raw)
+                    policies.append(parsed)
                 else: unsupported.append(ParserWarning(device=device.id, line=number, config=line,
                     reason="unsupported ASA ACL statement", parser=self.parser_id))
                 continue
@@ -157,9 +173,6 @@ class CiscoASABaseParser(BaseConfigParser):
             if match := re.match(r"route\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)", line):
                 routes.append(Route(device=device.id, destination=network_value(match.group(2), match.group(3)),
                     next_hop=match.group(4), interface=match.group(1), trace=self.trace(number, raw))); continue
-            if match := re.match(r"nat\s+\(([^,]+),([^\)]+)\)\s+(?:source\s+dynamic\s+)?(\S+)\s+(\S+)", line):
-                nat.append(NATRule(device=device.id, name=f"nat-{number}", type="source",
-                    original_src=match.group(3), translated_src=match.group(4), trace=self.trace(number, raw)))
 
         segments: list[Segment] = []
         zones: list[Zone] = []
@@ -170,6 +183,11 @@ class CiscoASABaseParser(BaseConfigParser):
                     device=device.id, networks=interface_networks(interface.addresses)))
                 zones.append(Zone(device=device.id, name=interface.zone,
                     interfaces=[interface.name], segment_id=interface.segment_id, trace=interface.trace))
+        nat = parse_asa_nat(device.id, self.parser_id, nat_commands, interfaces, objects, segments, unsupported)
+        for name, interface_name, direction in acl_bindings:
+            for interface in interfaces:
+                if interface.zone == interface_name:
+                    (interface.acl_in if direction == "in" else interface.acl_out).append(name)
         bound_policies: list[Policy] = []
         for policy in policies:
             matches = [binding for binding in acl_bindings if binding[0] == policy.name]
@@ -208,5 +226,6 @@ class CiscoFTDParser(CiscoASABaseParser):
     @classmethod
     def detect(cls, config: str) -> float:
         base = super().detect(config)
-        ftd = 0.65 if re.search(r"(?mi)^(?:FTD Version|Firepower Threat Defense|: Device Manager Version)", config) else 0
-        return min(max(base - 0.1, ftd) + (0.2 if "access-control-policy" in config else 0), 1.0)
+        if FTD_HEADER.search(config):
+            return min(1.0, 0.65 + base)
+        return min(max(base - 0.1, 0.0) + (0.2 if "access-control-policy" in config else 0), 1.0)

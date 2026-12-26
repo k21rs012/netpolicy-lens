@@ -268,6 +268,12 @@ def evaluate_device(
         if policy_applies(policy, config, ingress, egress, ingress_interfaces, egress_interfaces):
             chains.setdefault(policy_chain_key(policy), []).append(policy)
     entry_chains = {key: rules for key, rules in chains.items() if any(rule.entrypoint for rule in rules)}
+    if config.device.network_os in {"asa", "ftd"}:
+        expected = {(name, "in") for i in config.interfaces if i.segment_id == ingress.id for name in i.acl_in}
+        expected.update((name, "out") for i in config.interfaces if i.segment_id == egress.id for name in i.acl_out)
+        if expected - {(p.name, p.direction) for rules in entry_chains.values() for p in rules}:
+            return HopResult(device=config.device.id, ingress=ingress.id, egress=egress.id,
+                             result="UNKNOWN", reason="適用ACLの有効なルールを確認できません")
     if not entry_chains:
         if config.device.network_os in {"asa", "ftd"}:
             asa_result = _asa_default(config, ingress, egress)

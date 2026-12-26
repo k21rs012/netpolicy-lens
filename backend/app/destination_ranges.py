@@ -25,7 +25,7 @@ def refine_destination(config: CanonicalConfig, vrf: str | None,
                        original: tuple[str, ...], current: tuple[str, ...]) -> None:
     boundaries = [r.destination for r in active_routes(config, vrf)]
     # Local interface hosts are opt-in endpoints, not subnet forwarding targets.
-    boundaries += [n for s in config.segments if s.vrf == vrf and s.type != "local" for n in s.networks]
+    boundaries += [n for s in config.segments if s.vrf == vrf and s.type != "local" and not s.is_nat_endpoint for n in s.networks]
     refine_boundaries(original, current, boundaries)
 
 

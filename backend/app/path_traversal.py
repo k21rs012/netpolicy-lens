@@ -7,6 +7,8 @@ from typing import NamedTuple
 
 from .models import CanonicalConfig
 from .nat_pipeline import apply_nat_stage, NatStage
+from .cisco_nat import ASA, IOS
+from .ios_forwarding import ios_filter, ios_forward
 from .policy_engine import evaluate_device
 from .fortios_policy import fortios_policy_view
 from .reachability_models import FlowState, HopResult, Packet, PathResult, PublicVerdict, TopologyData
@@ -64,13 +66,22 @@ def trace_paths(configs: list[CanonicalConfig], source: str, destination: str,
             continue
         config = devices[ingress.device]
         device_path = [*path, f"device:{config.device.id}"]
+        ios = config.device.network_os in IOS and any(not r.disabled for r in config.nat) and packet.ip_version == 4
+        received = ios_filter(config, ingress, None, packet, flow.original.destination_addresses) if ios else None
+        if received and received.result == "DENY":
+            received.packet_in = received.packet_out = packet
+            received.flow = FlowState(original=flow.original, current=packet)
+            received.route = "受信ACLで拒否（NAT・経路検索前）"
+            verdict = "PARTIAL" if uncertain or any(s.result != "ALLOW" for s in steps) else "DENY"
+            finish(verdict, packet, device_path, [*steps, received])
+            continue
         dnat = NatStage(packet) if ingress.type == "local" else apply_nat_stage(config, packet, ingress, None, "destination", original_destination=flow.original.destination_addresses)
         routed_packet = dnat.packet
         target = segments[destination].model_copy(update={"id": "current-target", "device": "", "networks": list(routed_packet.destination_addresses)})
         if dnat.blocked:
             reason = dnat.effects[-1].note or "NAT unresolved"
             step = HopResult(device=config.device.id, ingress=sid, egress=sid, result="PARTIAL", reason=reason,
-                             nat=dnat.effects, packet_in=packet, packet_out=packet,
+                             nat=dnat.effects, chains=received.chains if received else [], packet_in=packet, packet_out=packet,
                              flow=FlowState(original=flow.original, current=packet))
             finish("PARTIAL", packet, device_path, [*steps, step], reason)
             continue
@@ -80,8 +91,10 @@ def trace_paths(configs: list[CanonicalConfig], source: str, destination: str,
         inferred = candidates is None
         if inferred:
             candidates = [RouteCandidate(s.id, "routing evidence unavailable") for s in config.segments
-                          if s.vrf == ingress.vrf and s.id != sid and s.type != "local"
+                          if s.vrf == ingress.vrf and s.id != sid and s.type != "local" and not s.is_nat_endpoint
                           and graph.inferred_reaches(s.id, destination, used | {config.device.id})]
+        if not candidates and dnat.effects:
+            candidates = [RouteCandidate(None, "NAT変換後の宛先への経路を確認できません", result="NO_ROUTE")]
         if not candidates:
             finish("NO_ROUTE", routed_packet, device_path, steps, "NO_ROUTE: 宛先への経路を確認できません")
             continue
@@ -93,36 +106,59 @@ def trace_paths(configs: list[CanonicalConfig], source: str, destination: str,
                 if candidate.truncated:
                     complete = False
                 step = HopResult(device=config.device.id, ingress=sid, egress=sid, result="UNKNOWN", reason=candidate.evidence,
-                                 route=candidate.evidence, next_hop=candidate.next_hop, nat=dnat.effects, packet_in=packet,
+                                 route=candidate.evidence, next_hop=candidate.next_hop, nat=dnat.effects,
+                                 chains=received.chains if received else [], packet_in=packet,
                                  packet_out=routed_packet, flow=FlowState(original=flow.original, current=routed_packet))
                 finish(candidate.result, routed_packet, device_path, [*steps, step], candidate.evidence)
                 continue
             egress = segments[candidate.egress]
-            policy_config = fortios_policy_view(config, dnat.effects)
-            step = evaluate_device(policy_config, ingress, egress, routed_packet.protocol, routed_packet.destination_port,
-                                   routed_packet.state, assume_session, routed_packet.source_port, routed_packet.ip_version,
-                                   packet=routed_packet, original_destination=flow.original.destination_addresses)
-            step.flow = FlowState(original=flow.original, current=routed_packet)
-            step.packet_in, step.packet_out = packet, routed_packet
-            step.route, step.next_hop, step.nat = candidate.evidence, candidate.next_hop, list(dnat.effects)
+            if dnat.expected_egress and not any(
+                i.name in dnat.expected_egress and i.segment_id == egress.id for i in config.interfaces
+            ):
+                reason = "宛先NAT後の経路とNATルールの内側Interfaceが一致しません"
+                tentative = [effect.model_copy(update={
+                    "applied": False, "after": None, "confidence": "PARTIAL", "note": reason,
+                }) for effect in dnat.effects]
+                step = HopResult(device=config.device.id, ingress=sid, egress=egress.id,
+                                 result="PARTIAL", reason=reason, route=candidate.evidence, nat=tentative,
+                                 chains=received.chains if received else [], packet_in=packet, packet_out=packet,
+                                 flow=FlowState(original=flow.original, current=packet))
+                finish("PARTIAL", packet, device_path, [*steps, step], reason)
+                continue
+            if ios:
+                step, stage = ios_forward(config, ingress, egress, packet,
+                                         flow.original.destination_addresses, received, dnat)
+            else:
+                policy_config = fortios_policy_view(config, dnat.effects)
+                step = evaluate_device(policy_config, ingress, egress, routed_packet.protocol, routed_packet.destination_port,
+                                       routed_packet.state, assume_session, routed_packet.source_port, routed_packet.ip_version,
+                                       packet=routed_packet, original_destination=flow.original.destination_addresses)
+                skip_snat = (step.result == "DENY" or egress.type == "local"
+                             or (config.device.network_os in ASA and dnat.effects))
+                stage = NatStage(routed_packet) if skip_snat else apply_nat_stage(
+                    config, routed_packet, ingress, egress, "source", step.policy,
+                    original_destination=flow.original.destination_addresses)
+            next_packet = stage.packet
+            step.flow = FlowState(original=flow.original, current=next_packet if ios else routed_packet)
+            step.packet_in, step.packet_out = packet, next_packet
+            step.route, step.next_hop = candidate.evidence, candidate.next_hop
+            step.nat = stage.effects if ios else [*dnat.effects, *stage.effects]
             next_path = [*device_path, segment_node(egress.id)]
             next_steps = [*steps, step]
             branch_uncertain = uncertain or inferred
             if step.result == "DENY":
                 result = "PARTIAL" if uncertain or any(s.result in {"PARTIAL", "UNKNOWN"} for s in steps) else "DENY"
-                finish(result, routed_packet, next_path, next_steps)
+                finish(result, next_packet, next_path, next_steps)
                 continue
             if egress.type == "local":
                 finish(path_verdict(next_steps, branch_uncertain), routed_packet, next_path, next_steps)
                 continue
-            snat = apply_nat_stage(config, routed_packet, ingress, egress, "source", step.policy, original_destination=flow.original.destination_addresses)
-            step.nat.extend(snat.effects)
-            if snat.blocked:
-                step.result, step.reason = "PARTIAL", snat.effects[-1].note or "NAT unresolved"
-                finish("PARTIAL", routed_packet, next_path, next_steps, step.reason)
+            if stage.blocked:
+                step.result = "PARTIAL"
+                if stage.effects:
+                    step.reason = stage.effects[-1].note or "NAT unresolved"
+                finish("PARTIAL", next_packet, next_path, next_steps, step.reason)
                 continue
-            next_packet = snat.packet
-            step.packet_out = next_packet
             if any(e.confidence == "PARTIAL" for e in step.nat) and step.result == "ALLOW":
                 step.result, step.reason = "PARTIAL", "NATの動的port割り当ては未確定です"
             translated = next_packet.destination_addresses != flow.original.destination_addresses

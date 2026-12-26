@@ -4,6 +4,7 @@ import re
 
 from ..models import CanonicalConfig, Device, Interface, NATRule, ParserCapabilities, ParserWarning, Policy, Route, Segment, VLAN
 from .cisco_acl import bind_acls, check_sequences, parse_acl_rule
+from .cisco_nat import parse_ios_nat
 from .cisco_routing import parse_forwarding
 from .base import BaseConfigParser
 from .common import hostname_from, interface_networks, mask_to_prefix, slug
@@ -21,6 +22,7 @@ class CiscoBaseParser(BaseConfigParser):
     def detect(cls, config: str) -> float:
         score = 0.0
         score += 0.32 if re.search(r"(?m)^interface (?:Gigabit|Fast|TenGigabit|Vlan|Loopback)", config) else 0
+        score += 0.2 if re.search(r"(?m)^ip nat inside source ", config) else 0
         score += 0.28 if re.search(r"(?m)^(?:ip access-list (?:standard|extended)|ipv6 access-list) ", config) else 0
         score += 0.2 if re.search(r"(?m)^version \d+(?:\.\d+)*\s*$", config) else 0
         score += 0.1 if re.search(r"(?m)^vlan \d+", config) else 0
@@ -36,6 +38,9 @@ class CiscoBaseParser(BaseConfigParser):
         vlans: list[VLAN] = []
         routes: list[Route] = []
         nat_rules: list[NATRule] = []
+        nat_commands = []
+        nat_roles = {"inside": set(), "outside": set()}
+        ios = self.network_os in {"ios", "ios-xe"}
         policies: list[Policy] = []
         warnings: list[ParserWarning] = []
         unsupported: list[ParserWarning] = []
@@ -69,6 +74,13 @@ class CiscoBaseParser(BaseConfigParser):
                 continue
             if not raw.startswith((" ", "\t")):
                 current_if = None; current_vlan = None; current_acl = None
+            if ios and re.match(r"ip\s+nat\s+", line):
+                role = re.fullmatch(r"ip\s+nat\s+(inside|outside)", line)
+                if current_if and role:
+                    nat_roles[role[1]].add(current_if.name)
+                else:
+                    nat_commands.append(self.trace(number, raw))
+                continue
             if current_if:
                 if match := re.match(r"description\s+(.+)", line): current_if.description = match.group(1)
                 elif match := re.match(r"ip address\s+(\S+)(?:\s+(\S+))?", line):
@@ -111,6 +123,7 @@ class CiscoBaseParser(BaseConfigParser):
                 parsed = parse_acl_rule(self, device.id, acl_name, match.group(2), number, len(policies), standard)
                 if parsed:
                     parsed.ip_version = 4
+                    parsed.trace = self.trace(number, raw)
                     policies.append(parsed)
                 else: unsupported.append(ParserWarning(device=device.id, line=number, config=line, reason="unsupported ACL statement", parser=self.parser_id))
                 continue
@@ -147,6 +160,9 @@ class CiscoBaseParser(BaseConfigParser):
             if (iface.addresses or iface.name in dhcp_interfaces) and not iface.segment_id:
                 iface.segment_id = f"{device.id}-{slug(iface.name)}"
                 segments.append(Segment(id=iface.segment_id, name=(iface.description or iface.name) + (" · DHCP / IP未確定" if iface.name in dhcp_interfaces and not iface.addresses else ""), type="interface", device=device.id, networks=interface_networks(iface.addresses), vrf=iface.vrf))
+        if ios and nat_commands:
+            nat_rules = parse_ios_nat(device.id, self.parser_id, nat_commands, nat_roles, policies,
+                                      interfaces, segments, warnings, unsupported)
         policies = bind_acls(policies, interfaces)
         return CanonicalConfig(device=device, interfaces=interfaces, vlans=vlans, segments=segments,
             routes=routes, policies=policies, nat=nat_rules, warnings=warnings, unsupported=unsupported)

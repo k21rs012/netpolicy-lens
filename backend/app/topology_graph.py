@@ -46,6 +46,7 @@ def build_topology_model(configs: list[CanonicalConfig]) -> TopologyData:
                 type="segment", label=segment.name,
                 subtitle=", ".join(segment.networks) or segment.type,
                 device=segment.device, segment_type=segment.type, networks=segment.networks,
+                destination_only=segment.is_nat_endpoint,
             ))
             interfaces = [iface.name for iface in config.interfaces if iface.segment_id == segment.id]
             edges.append(TopologyEdge(
@@ -57,7 +58,7 @@ def build_topology_model(configs: list[CanonicalConfig]) -> TopologyData:
     # Preserve the original segment/network ordering in the public response.
     intervals = []
     for index, segment in enumerate(segments):
-        if segment.type == "local":
+        if segment.type == "local" or segment.is_nat_endpoint:
             continue
         for raw in segment.networks:
             try:

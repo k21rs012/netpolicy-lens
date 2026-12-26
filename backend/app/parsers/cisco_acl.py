@@ -70,7 +70,12 @@ def parse_acl_rule(parser: BaseConfigParser, device: str, acl: str, line: str, n
         if not standard:
             if pos >= len(tokens):
                 raise ValueError("ACLのプロトコルが不足しています")
-            policy.protocol = [tokens[pos]]
+            protocol = tokens[pos]
+            policy.protocol = [{"1": "icmp", "6": "tcp", "17": "udp", "47": "gre", "50": "esp",
+                                "51": "ah", "89": "ospf", "132": "sctp"}.get(protocol, protocol)]
+            if protocol in {"object-group", "object"}:
+                policy.protocol = ["ip"]
+                raise ValueError("ACLのプロトコルオブジェクトは未対応です")
             pos += 1
         src, pos = _acl_address(tokens, pos)
         policy.src = [src]
