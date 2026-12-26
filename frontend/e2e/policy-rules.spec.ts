@@ -1,0 +1,67 @@
+import { expect, test } from "@playwright/test";
+
+const file = "tokyo-campus-" + "network-".repeat(8) + "running.conf";
+const address = "2001:db8:1234:5678:abcd:9876:abcd:1234/128";
+const items = Array.from({ length: 28 }, (_, i) => ({
+  id: String(i),
+  device: i === 27 ? "gateway" : "campus",
+  name: i === 27 ? "EDGE-" + "NETWORK".repeat(9) : "OFFICE",
+  sequence: i + 1,
+  action: i === 27 ? "reject" : i === 26 ? "jump" : "permit",
+  enabled: i !== 27,
+  interface: "GigabitEthernet0/1",
+  direction: "in",
+  ip_version: 6,
+  protocol: ["icmpv6"],
+  icmp_type: 0,
+  src: [address],
+  src_negate: i === 27,
+  dst: ["any"],
+  dst_ports: ["any"],
+  trace: { source_file: file, line_start: 100 + i, raw_config: "rule " + (i + 1) + " " + address },
+}));
+
+for (const width of [320, 768, 1280]) {
+  test(`設定ルールの件数・絞り込み・長いIPv6と設定行の表示（${width}px）`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 860 });
+    await page.emulateMedia({ colorScheme: width === 1280 ? "light" : "dark" });
+    await page.route("https://fonts.googleapis.com/**", route => route.abort());
+    await page.route("**/api/**", route => {
+      const path = new URL(route.request().url()).pathname;
+      const json = path === "/api/policies" ? { items }
+        : path === "/api/snapshots" ? []
+        : path === "/api/matrix" ? { segments: [], cells: [] }
+        : { items: [] };
+      return route.fulfill({ json });
+    });
+    await page.goto("/");
+    const panel = page.getByRole("region", { name: "設定上のACL・Policy" });
+    await panel.locator("summary").click();
+    const rules = panel.locator(".rule-main");
+    await expect(rules).toHaveCount(25);
+    await panel.getByRole("button", { name: "次の1件を表示" }).click();
+    await expect(rules).toHaveCount(26);
+    await panel.getByRole("radio", { name: "許可" }).press("ArrowRight");
+    await expect(panel.getByRole("radio", { name: "拒否" })).toBeChecked();
+    await expect(rules).toHaveCount(1);
+    for (const value of ["reject", "無効", "除外", "ICMP type 0", address]) {
+      await expect(rules).toContainText(value);
+    }
+    const trace = panel.getByRole("button", { name: "設定行を見る" });
+    await trace.click();
+    await expect(panel.locator(".rule-config")).toContainText(file + ":127");
+    await expect(panel.locator("pre")).toHaveText("rule 28 " + address);
+    expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await trace.click();
+    await expect(panel.locator("pre")).toBeHidden();
+    await panel.getByRole("combobox", { name: "設定ルールの機器" }).selectOption("campus");
+    await expect(panel.getByRole("radio", { name: "すべて" })).toHaveAccessibleDescription("27件");
+    await panel.getByRole("button", { name: "すべてのルールを表示" }).click();
+    await expect(rules).toHaveCount(25);
+    await panel.getByRole("searchbox").fill("edge-");
+    await expect(rules).toHaveCount(1);
+    await expect(rules).toContainText("gateway");
+    await panel.getByRole("searchbox").fill("jump");
+    await expect(rules).toContainText("jump");
+  });
+}

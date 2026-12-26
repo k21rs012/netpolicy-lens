@@ -1,36 +1,194 @@
-import { useState } from "react";
+import { useId, useMemo, useState } from "react";
+import {
+  Check, ChevronDown, FileCode2, Info, Search, ShieldCheck, TriangleAlert, X,
+} from "lucide-react";
+
 import type { Policy } from "../types";
 
-const directions: Record<string, string> = { in: "受信", out: "送信", forward: "転送", zone: "Zone間", global: "全体" };
-const address = (values: string[], negate?: boolean) => `${negate ? "除外: " : ""}${values.map(v => ["any", "all", "*"].includes(v) ? "any（すべて）" : v).join(", ")}`;
+const pageSize = 25;
+const directions: Record<string, string> = {
+  in: "受信", out: "送信", forward: "転送", zone: "Zone間", global: "全体",
+};
+const actionFilters = [
+  { value: "permit", label: "許可" },
+  { value: "deny", label: "拒否" },
+  { value: "all", label: "すべて" },
+] as const;
+type ActionFilter = typeof actionFilters[number]["value"];
+
+function binding(p: Policy) {
+  const direction = directions[p.direction || ""];
+  if (p.interface) return `${p.interface} / ${direction || "方向未確定"}`;
+  if (p.from_zone || p.to_zone) return `${p.from_zone || "any"} → ${p.to_zone || "any"}`;
+  return direction || "適用先未確認（定義のみ・NAT／管理用など）";
+}
+
+function Endpoint({ label, values, negate, ports = ["any"], usesPorts }: {
+  label: string;
+  values: string[];
+  negate?: boolean;
+  ports?: string[];
+  usesPorts: boolean;
+}) {
+  return (
+    <td className="rule-endpoint">
+      <span className="rule-label">{label}</span>
+      <div>
+        {negate && <strong className="rule-negate">除外 </strong>}
+        <code>{values.map(v => ["any", "all", "*"].includes(v) ? "any（すべて）" : v).join(", ")}</code>
+        {!!ports.length && (usesPorts || ports.some(v => v !== "any")) && (
+          <small>ポート <code>{ports.join(", ")}</code></small>
+        )}
+      </div>
+    </td>
+  );
+}
+
+function RuleRow({ rule: p }: { rule: Policy }) {
+  const traceId = useId();
+  const [expanded, setExpanded] = useState(false);
+  const rejects = p.action === "deny" || p.action === "reject";
+  const usesPorts = p.protocol.some(value => ["tcp", "udp", "sctp"].includes(value.toLowerCase()));
+  const warning = p.unsupported_matches?.join(" / ") ||
+    (p.confidence === "PARTIAL" ? "条件または適用順を確定できません。" : "");
+  const trace = p.trace;
+  return (
+    <tbody className="policy-rule-card">
+      <tr className="rule-main">
+        <td className="rule-decision">
+          <span className={`rule-action ${p.action}`}>
+            {p.action === "permit" ? <Check /> : rejects ? <X /> : null}
+            {p.action}
+          </span>
+          {p.enabled === false && <small>無効</small>}
+        </td>
+        <th scope="row" className="rule-name">
+          <strong>{p.name}</strong> <span>#{p.sequence}</span>
+          <small>{p.device} · {binding(p)}</small>
+        </th>
+        <Endpoint label="送信元" values={p.src} negate={p.src_negate} ports={p.src_ports} usesPorts={usesPorts} />
+        <Endpoint label="宛先" values={p.dst} negate={p.dst_negate} ports={p.dst_ports} usesPorts={usesPorts} />
+        <td className="rule-service">
+          <span className="rule-label">通信条件</span>
+          <div>
+            <code>{p.protocol.join(", ").toUpperCase()}</code>
+            {p.ip_version && <small>IPv{p.ip_version}</small>}
+            {p.icmp_type != null && <small>ICMP type {p.icmp_type}</small>}
+            {!!p.states?.length && <small>状態 {p.states.join(", ")}</small>}
+          </div>
+        </td>
+        <td className="rule-source">
+          {trace ? (
+            <button type="button" aria-expanded={expanded} aria-controls={traceId}
+              onClick={() => setExpanded(value => !value)}
+              title={`${trace.source_file}:${trace.line_start}`}
+              aria-label={`設定行を見る ${trace.source_file}:${trace.line_start}`}>
+              <FileCode2 />
+              <span className="rule-file">{trace.source_file}</span>
+              <b>:{trace.line_start}</b>
+              <ChevronDown className="rule-chevron" />
+            </button>
+          ) : <small>設定行なし</small>}
+        </td>
+      </tr>
+      {warning && (
+        <tr><td colSpan={6}>
+          <div className="policy-rule-warning"><TriangleAlert /><span>{warning}</span></div>
+        </td></tr>
+      )}
+      {trace && (
+        <tr hidden={!expanded} id={traceId}>
+          <td colSpan={6}>
+            <div className="rule-config">
+              <div>{trace.source_file}:{trace.line_start}</div>
+              <pre>{trace.raw_config}</pre>
+            </div>
+          </td>
+        </tr>
+      )}
+    </tbody>
+  );
+}
 
 export function PolicyRules({ items }: { items: Policy[] }) {
-  const [action, setAction] = useState("permit");
+  const groupName = useId();
+  const [action, setAction] = useState<ActionFilter>("permit");
   const [query, setQuery] = useState("");
   const [device, setDevice] = useState("");
-  const [limit, setLimit] = useState(25);
-  const rows = items.filter(p => (!action || p.action === action || (action === "deny" && p.action === "reject")) &&
-    (!device || p.device === device) && JSON.stringify(p).toLowerCase().includes(query.toLowerCase()));
-  return <section className="panel policy-rules" aria-label="設定上のACL・Policy">
-    <details className="policy-rules-disclosure"><summary>設定上のACL・Policyを確認 <span>{items.length}ルール</span></summary>
-    <p>宛先Segmentや経路が未確定でも、設定に記載された許可・拒否を確認できます。経路解析の通信条件とは独立した一覧です。先行ルール・適用方向・NATによって結果が変わるため、permitの記載だけで到達を保証しません。</p>
-    <div className="policy-rules-filters">
-      <label>動作<select aria-label="設定ルールの動作" value={action} onChange={e => { setAction(e.target.value); setLimit(25); }}>
-        <option value="permit">permit（許可の記載）</option><option value="deny">deny / reject（拒否の記載）</option><option value="">すべて</option>
-      </select></label>
-      <label>機器<select aria-label="設定ルールの機器" value={device} onChange={e => { setDevice(e.target.value); setLimit(25); }}><option value="">すべて</option>{[...new Set(items.map(p => p.device))].map(d => <option key={d}>{d}</option>)}</select></label>
-      <label>ルール検索<input aria-label="設定ルールを検索" placeholder="ACL名・IP・Interface" value={query} onChange={e => { setQuery(e.target.value); setLimit(25); }} /></label>
-    </div>
-    <div className="policy-rule-list">
-      {rows.slice(0, limit).map((p, i) => <article className="policy-rule-card" key={`${p.id}:${i}`}>
-        <div className="policy-rule-title"><strong>{p.name} · #{p.sequence}</strong><span>{p.action}{p.enabled === false ? " · 無効" : ""}</span></div>
-        <div className="policy-rule-binding">{p.device} · {p.interface ? `${p.interface} / ${directions[p.direction || ""] || "方向未確定"}` : p.from_zone || p.to_zone ? `${p.from_zone || "any"} → ${p.to_zone || "any"}` : directions[p.direction || ""] || "適用先未確認（定義のみ・NAT／管理用など）"}{p.ip_version ? ` · IPv${p.ip_version}` : ""}</div>
-        <dl><div><dt>送信元</dt><dd>{address(p.src, p.src_negate)}</dd></div><div><dt>宛先</dt><dd>{address(p.dst, p.dst_negate)}</dd></div><div><dt>通信条件</dt><dd>{p.protocol.join(", ")} · 送信元port {(p.src_ports || ["any"]).join(", ")} → 宛先port {p.dst_ports.join(", ")}{p.states?.length ? ` · state: ${p.states.join(", ")}` : ""}{p.icmp_type != null ? ` · ICMP type: ${p.icmp_type}` : ""}</dd></div></dl>
-        {(p.confidence === "PARTIAL" || !!p.unsupported_matches?.length) && <p className="policy-rule-warning">条件・適用順に未確定部分があります。{p.unsupported_matches?.join(" / ")}</p>}
-        {p.trace && <details><summary>設定行を見る · {p.trace.source_file}:{p.trace.line_start}</summary><pre>{p.trace.raw_config}</pre></details>}
-      </article>)}
-      {!rows.length && <p>該当する設定ルールはありません。</p>}
-    </div>
-    {rows.length > limit && <button onClick={() => setLimit(limit + 25)}>次の25件を表示</button>}
-  </details></section>;
+  const [limit, setLimit] = useState(pageSize);
+  const devices = useMemo(() => [...new Set(items.map(p => p.device))], [items]);
+  const groups = useMemo(() => {
+    const search = query.trim().toLowerCase();
+    const all = items.filter(p => (!device || p.device === device) &&
+      (!search || JSON.stringify(p).toLowerCase().includes(search)));
+    return {
+      all,
+      permit: all.filter(p => p.action === "permit"),
+      deny: all.filter(p => p.action === "deny" || p.action === "reject"),
+    };
+  }, [items, device, query]);
+  const rows = groups[action];
+
+  return (
+    <section className="panel policy-rules" aria-label="設定上のACL・Policy">
+      <details className="policy-rules-disclosure">
+        <summary>
+          <ShieldCheck className="rule-shield" />
+          <strong>設定上のACL・Policyを確認</strong>
+          <span>全{items.length}件</span>
+          <ChevronDown className="rule-chevron" />
+        </summary>
+        <p className="policy-rules-note">
+          <Info />
+          <span>経路解析の条件は反映されません。先行ルールや適用方向、NATによっては、permit でも通信できない場合があります。</span>
+        </p>
+        <div className="policy-rules-filters">
+          <div className="rule-actions" role="radiogroup" aria-label="設定ルールの動作">
+            {actionFilters.map(({ value, label }) => (
+              <label key={value}>
+                <input type="radio" name={groupName} value={value} checked={action === value}
+                  aria-label={label} aria-description={`${groups[value].length}件`} onChange={() => { setAction(value); setLimit(pageSize); }} />
+                {label} <span>{groups[value].length}</span>
+              </label>
+            ))}
+          </div>
+          <select aria-label="設定ルールの機器" value={device}
+            onChange={e => { setDevice(e.target.value); setLimit(pageSize); }}>
+            <option value="">すべての機器</option>
+            {devices.map(d => <option key={d}>{d}</option>)}
+          </select>
+          <label className="rule-search">
+            <Search />
+            <input type="search" aria-label="設定ルールを検索" placeholder="ACL名・IP・インターフェースで検索"
+              value={query} onChange={e => { setQuery(e.target.value); setLimit(pageSize); }} />
+          </label>
+        </div>
+        {rows.length ? (
+          <table className="policy-rule-list" aria-label="設定ルール一覧">
+            <thead>
+              <tr>
+                <th>動作</th><th>ルール・適用先</th><th>送信元</th><th>宛先</th><th>通信条件</th><th>設定行</th>
+              </tr>
+            </thead>
+            {rows.slice(0, limit).map((p, i) => <RuleRow key={`${p.id}:${i}`} rule={p} />)}
+          </table>
+        ) : (
+          <div className="policy-rules-empty">
+            該当する設定ルールはありません。
+            {!!items.length && <button onClick={() => {
+              setQuery(""); setDevice(""); setAction("all"); setLimit(pageSize);
+            }}>すべてのルールを表示</button>}
+          </div>
+        )}
+        {rows.length > limit && (
+          <div className="policy-rules-more">
+            <span>{rows.length}件中 {limit}件を表示</span>
+            <button onClick={() => setLimit(limit + pageSize)}>
+              次の{Math.min(pageSize, rows.length - limit)}件を表示 <ChevronDown />
+            </button>
+          </div>
+        )}
+      </details>
+    </section>
+  );
 }
