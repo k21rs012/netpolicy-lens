@@ -45,7 +45,7 @@ def build_topology_model(configs: list[CanonicalConfig]) -> TopologyData:
                 id=segment_node(segment.id), entity_id=segment.id,
                 type="segment", label=segment.name,
                 subtitle=", ".join(segment.networks) or segment.type,
-                device=segment.device, segment_type=segment.type,
+                device=segment.device, segment_type=segment.type, networks=segment.networks,
             ))
             interfaces = [iface.name for iface in config.interfaces if iface.segment_id == segment.id]
             edges.append(TopologyEdge(

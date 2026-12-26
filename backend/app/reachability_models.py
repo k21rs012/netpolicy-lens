@@ -21,6 +21,7 @@ class TopologyNode(BaseModel):
     network_os: str | None = None
     device: str | None = None
     segment_type: str | None = None
+    networks: list[str] = Field(default_factory=list)
 
 
 class TopologyEdge(BaseModel):

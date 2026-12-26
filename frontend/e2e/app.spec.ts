@@ -60,8 +60,8 @@ test("Policy一覧をDeviceとProtocolで絞り込める", async ({ page }) => {
   await page.getByLabel("ポリシーのデバイス").selectOption("core");
   await page.getByLabel("ポリシーのプロトコル").selectOption("tcp");
   await expect(page.locator(".result-count")).toHaveText("1 / 2 件");
-  await expect(page.locator(".data-table tbody")).toContainText("WEB");
-  await expect(page.locator(".data-table tbody")).not.toContainText("DENY");
+  await expect(page.locator(".policy-rule-list tbody")).toContainText("WEB");
+  await expect(page.locator(".policy-rule-list tbody")).not.toContainText("DENY");
 });
 
 test("ImportプレビューでSiteを指定して送信できる", async ({ page }) => {

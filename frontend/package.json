@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",
+    "ipaddr.js": "^2.5.0",
     "lucide-react": "latest",
     "react": "latest",
     "react-dom": "latest",

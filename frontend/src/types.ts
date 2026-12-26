@@ -97,6 +97,9 @@ export interface DeviceDetail {
   unsupported: ParserWarning[];
 }
 export interface Policy {
+  src_segments?: string[];
+  dst_segments?: string[];
+  jump_target?: string | null;
   direction?: string;
   confidence?: string;
   enabled?: boolean;
@@ -199,6 +202,7 @@ export interface TopologyNode {
   network_os?: string;
   device?: string;
   segment_type?: string;
+  networks?: string[];
 }
 export interface TopologyEdge {
   id: string;

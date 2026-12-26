@@ -33,7 +33,9 @@ import { Policies } from "./pages/Policies";
 import { Snapshots } from "./pages/Snapshots";
 import { SnapshotDiff } from "./pages/SnapshotDiff";
 import { TopologyView } from "./pages/TopologyView";
-import type { Cell, Device } from "./types";
+import type { RuleSelection } from "./policyPath";
+import type { RuleFilters } from "./policySearch";
+import type { Cell, Device, Policy } from "./types";
 
 export default function App() {
   const { theme, toggleTheme } = useTheme();
@@ -45,6 +47,14 @@ export default function App() {
     matrix, devices, policies, capabilities, debug, snapshots, loading,
     protocol, setProtocol, port, setPort, ipVersion, setIpVersion, error, refresh, loadSample, revision, debugLoading, snapshotId, selectSnapshot, snapshotLoading,
   } = useAppData(page);
+  const [rulePath, setRulePath] = useState<RuleSelection>();
+  useEffect(() => {
+    if (page !== "topology" || snapshotLoading) setRulePath(undefined);
+  }, [page, snapshotLoading, revision, snapshotId]);
+  function openRulePath(rule: Policy, filters: RuleFilters) {
+    setRulePath({ rule, filters });
+    setPage("topology");
+  }
   const [visibleCells, setVisibleCells] = useState<Cell[]>([]);
   const [selected, setSelected] = useState<Cell | null>(null);
   useEffect(() => setSelected(null), [matrix, protocol, port, ipVersion]);
@@ -197,12 +207,13 @@ export default function App() {
             </>
           )}
           {(page === "matrix" || page === "topology") && !snapshotLoading && !loading && !error && (
-            <PolicyRules key={`${revision}:${snapshotId}:${page}`} items={policies} />
+            <PolicyRules key={`${revision}:${snapshotId}:${page}`} items={policies} devices={devices} onPath={openRulePath} />
           )}
-          {page === "topology" && !snapshotLoading && <TopologyView key={`${revision}:${snapshotId}`} snapshotId={snapshotId} />}
+          {page === "topology" && !snapshotLoading && <TopologyView key={`${revision}:${snapshotId}`} snapshotId={snapshotId}
+            rulePath={rulePath} clearRulePath={() => setRulePath(undefined)} />}
           {page === "diff" && <SnapshotDiff key={`${revision}:${snapshots[0]?.id}`} snapshots={snapshots} />}{" "}
           {page === "snapshots" && <Snapshots items={snapshots} selected={snapshotId} select={selectSnapshot} refresh={() => refresh()} />}
-          {page === "policies" && <Policies key={`${revision}:${snapshotId}`} items={policies} deviceItems={devices} />}{" "}
+          {page === "policies" && <Policies key={`${revision}:${snapshotId}`} items={policies} devices={devices} onPath={openRulePath} />}{" "}
           {page === "devices" && (
             <Devices items={devices} onSelect={setSelectedDevice} />
           )}{" "}

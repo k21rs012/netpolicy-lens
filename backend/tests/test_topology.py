@@ -46,6 +46,10 @@ def test_topology_and_reachability_api(tmp_path):
     client = TestClient(main.app)
     topology = client.get(f"/api/topology?snapshot_id={snapshot_id}")
     assert topology.status_code == 200 and topology.json()["summary"]["devices"] == 2
+    nodes = {node["entity_id"]: node for node in topology.json()["nodes"] if node["type"] == "segment"}
+    for config in configs:
+        for segment in config.segments:
+            assert nodes[segment.id]["networks"] == segment.networks
     reachability = client.get(f"/api/reachability?src=cisco01-vlan-10&dst=rtx01-lan1&protocol=tcp&port=22&snapshot_id={snapshot_id}")
     assert reachability.status_code == 200 and reachability.json()["result"] == "UNKNOWN"
 

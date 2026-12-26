@@ -31,8 +31,8 @@ export function PathResults({ result, pathIndex, onSelectPath, nodeById }: Props
         <Status value={result.result} />
         <span>
           {result.protocol.toUpperCase()}
-          {result.port ? ` / ${result.port}` : ""}
-          {result.source_port ? ` / src:${result.source_port}` : ""}
+          {result.port != null ? ` / ${result.port}` : ""}
+          {result.source_port != null ? ` / src:${result.source_port}` : ""}
           {result.ip_version ? ` / IPv${result.ip_version}` : ""}
           {result.icmp_type != null ? ` / type:${result.icmp_type}` : ""}
           {` / ${result.state}`}

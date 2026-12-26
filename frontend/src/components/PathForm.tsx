@@ -1,4 +1,5 @@
 import { RefreshCw, Route } from "lucide-react";
+import { pathStates } from "../policyPath";
 import type { TopologyNode } from "../types";
 import type { usePathAnalysis } from "../hooks/usePathAnalysis";
 
@@ -7,19 +8,18 @@ export function PathForm({ model, segments }: {
   segments: TopologyNode[];
 }) {
   const {
-    src, setSrc, dst, setDst, protocol, setProtocol, icmpType, setIcmpType, port, setPort,
-    sourceIp, setSourceIp, destinationIp, setDestinationIp, sourcePort, setSourcePort,
-    ipVersion, setIpVersion, state, setState, assumeSession, setAssumeSession, busy,
-    invalidatePath, analyze,
+    src, dst, protocol, icmpType, port, sourceIp, destinationIp, sourcePort, ipVersion,
+    state, assumeSession, busy, update, usesPorts, ready, analyze,
   } = model;
   const hasLocalEndpoint = segments.some((n) => n.segment_type === "local");
   const optionLabel = (n: TopologyNode) =>
     `${n.label} (${n.device || n.subtitle})`;
   return (
-    <div className="path-controls" onChangeCapture={invalidatePath}>
+    <div className="path-controls">
       <label className="path-endpoint">
         Source
-        <select aria-describedby={hasLocalEndpoint ? "source-local-hint" : undefined} aria-label="Source" value={src} onChange={(e) => setSrc(e.target.value)}>
+        <select aria-describedby={hasLocalEndpoint ? "source-local-hint" : undefined} aria-label="Source" value={src} onChange={(e) => update({ src: e.target.value })}>
+          {!src && <option value="">入口を選択</option>}
           {segments.map((n) => (
             <option key={n.id} value={n.entity_id}>
               {optionLabel(n)}
@@ -30,7 +30,8 @@ export function PathForm({ model, segments }: {
       </label>
       <label className="path-endpoint">
         Destination
-        <select aria-describedby={hasLocalEndpoint ? "destination-local-hint" : undefined} aria-label="Destination" value={dst} onChange={(e) => setDst(e.target.value)}>
+        <select aria-describedby={hasLocalEndpoint ? "destination-local-hint" : undefined} aria-label="Destination" value={dst} onChange={(e) => update({ dst: e.target.value })}>
+          {!dst && <option value="">宛先を選択</option>}
           {segments.map((n) => (
             <option key={n.id} value={n.entity_id}>
               {optionLabel(n)}
@@ -41,31 +42,33 @@ export function PathForm({ model, segments }: {
       </label>
       <label className="path-endpoint">
         Source IP
-        <input aria-label="Source IP" aria-describedby="source-ip-hint" value={sourceIp} onChange={(e) => setSourceIp(e.target.value)} placeholder="省略時はSegment範囲" />
+        <input aria-label="Source IP" aria-describedby="source-ip-hint" value={sourceIp} onChange={(e) => update({ sourceIp: e.target.value })} placeholder="省略時はSegment範囲" />
         <small className="path-field-hint" id="source-ip-hint">別ルーター配下のIPも指定できます。Sourceを通信の入口として評価します。省略時はSegment範囲です。</small>
       </label>
       <label className="path-endpoint">
         Destination IP
-        <input aria-label="Destination IP" aria-describedby="destination-ip-hint" value={destinationIp} onChange={(e) => setDestinationIp(e.target.value)} placeholder="省略時はSegment範囲" />
+        <input aria-label="Destination IP" aria-describedby="destination-ip-hint" value={destinationIp} onChange={(e) => update({ destinationIp: e.target.value })} placeholder="省略時はSegment範囲" />
         <small className="path-field-hint" id="destination-ip-hint">NATを使う場合は変換前のIPを指定</small>
       </label>
       <label>
         Protocol
         <select
           value={protocol}
-          onChange={(e) => setProtocol(e.target.value)}
+          onChange={(e) => update({ protocol: e.target.value })}
         >
+          {!protocol && <option value="">選択してください</option>}
           <option>tcp</option>
           <option>udp</option>
+          <option>sctp</option>
           <option value="icmp">{ipVersion === "6" ? "icmpv6" : "icmp"}</option>
         </select>
       </label>
       <label>
         IP family
         <select value={ipVersion} onChange={(e) => {
-          setIpVersion(e.target.value);
-          setIcmpType(e.target.value === "6" ? "128" : "8");
+          update({ ipVersion: e.target.value, icmpType: e.target.value === "6" ? "128" : "8" });
         }}>
+          {!ipVersion && <option value="">選択してください</option>}
           <option value="4">IPv4</option>
           <option value="6">IPv6</option>
         </select>
@@ -74,26 +77,26 @@ export function PathForm({ model, segments }: {
         <label>
           ICMP type
           <input type="number" min="0" max="255" value={icmpType}
-            onChange={(e) => setIcmpType(e.target.value)} placeholder="未指定" />
+            onChange={(e) => update({ icmpType: e.target.value })} placeholder="未指定" />
         </label>
       )}
       <label>
         Source port
         <input
-          disabled={protocol === "icmp"}
+          disabled={!usesPorts}
           value={sourcePort}
           inputMode="numeric"
-          onChange={(e) => setSourcePort(e.target.value)}
+          onChange={(e) => update({ sourcePort: e.target.value })}
           placeholder="any"
         />
       </label>
       <label>
         Port
         <input
-          disabled={protocol === "icmp"}
+          disabled={!usesPorts}
           value={port}
           inputMode="numeric"
-          onChange={(e) => setPort(e.target.value)}
+          onChange={(e) => update({ port: e.target.value })}
           placeholder="any"
         />
       </label>
@@ -102,27 +105,25 @@ export function PathForm({ model, segments }: {
         <select
           value={state}
           onChange={(e) => {
-            setState(e.target.value);
-            if (e.target.value === "new") setAssumeSession(false);
+            update({ state: e.target.value, assumeSession: false });
           }}
         >
-          <option value="new">new</option>
-          <option value="established">established</option>
-          <option value="related">related</option>
+          {!state && <option value="">選択してください</option>}
+          {pathStates.map(value => <option key={value}>{value}</option>)}
         </select>
       </label>
       <div className="path-actions">
-        {state !== "new" && (
+        {(state === "established" || state === "related") && (
           <label className="session-assumption">
             <input
               type="checkbox"
               checked={assumeSession}
-              onChange={(e) => setAssumeSession(e.target.checked)}
+              onChange={(e) => update({ assumeSession: e.target.checked })}
             />
             既存セッションを仮定
           </label>
         )}
-        <button className="primary" onClick={analyze} disabled={busy}>
+        <button className="primary" onClick={analyze} disabled={busy || !ready}>
           {busy ? <RefreshCw className="spin" /> : <Route />}経路を解析
         </button>
       </div>

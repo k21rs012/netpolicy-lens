@@ -1,13 +1,3 @@
-.policy-toolbar input {
-  width: 86px;
-  height: 30px;
-  margin-left: 5px;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--ink);
-  font: 500 10px 'IBM Plex Mono';
-}
 .debug-output { min-width: 0; display: flex; flex-direction: column; background: #101915; }
 .debug-output>div {
   height: 50px;
@@ -31,6 +21,4 @@
 .debug-output>pre { min-height: 0; }
 @media (max-width:900px) {
   .debug-output pre { min-height: 370px; }
-  .policy-toolbar label { flex: 1 1 120px; }
-  .policy-toolbar input,.policy-toolbar select { width: 100%; }
 }

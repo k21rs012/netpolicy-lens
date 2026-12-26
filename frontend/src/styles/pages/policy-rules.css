@@ -38,7 +38,7 @@
 .policy-rules .rule-shield { color: var(--green); width: 19px; height: 19px; }
 .rule-chevron { color: var(--rule-muted); margin-left: auto; }
 .policy-rules-disclosure[open] > summary .rule-chevron,
-.rule-source button[aria-expanded="true"] .rule-chevron { transform: rotate(180deg); }
+.rule-source .rule-trace[aria-expanded="true"] .rule-chevron { transform: rotate(180deg); }
 .policy-rules-note {
   display: flex;
   gap: 8px;
@@ -51,11 +51,44 @@
 
 .policy-rules-filters {
   display: grid;
-  grid-template-columns: auto minmax(140px, 1fr) minmax(240px, 1.6fr);
+  grid-template-columns: auto minmax(130px, 1fr) minmax(220px, 1.6fr) auto;
   align-items: center;
   padding: 16px var(--rule-pad);
   gap: 10px;
 }
+.policy-page .policy-rules-note { padding-top: var(--rule-pad); }
+.policy-rules-note .result-count { margin-left: auto; align-self: center; }
+.rule-filter-toggle { min-height: 38px; font-size: inherit; }
+.policy-rules .rule-filter-toggle[aria-expanded="true"] { border-color: var(--green); color: var(--green); }
+.rule-advanced:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  padding: 14px var(--rule-pad);
+  border-top: 1px solid var(--line);
+  background: var(--rule-alt);
+}
+.rule-advanced label { display: grid; gap: 5px; font-size: var(--text-caption); color: var(--rule-muted); }
+.rule-advanced :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  color: var(--ink);
+  background-color: var(--surface, white);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  font-size: var(--text-small);
+}
+.rule-advanced > div {
+  grid-column: 1/-1;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: var(--text-caption);
+  color: var(--rule-muted);
+}
+.rule-advanced button { margin-left: auto; flex: none; padding: 7px 10px; font-size: var(--text-small); }
 .rule-actions {
   display: flex;
   gap: 2px;
@@ -69,9 +102,10 @@
   justify-content: center;
   align-items: center;
   flex: 1 1 auto;
+  white-space: nowrap;
   position: relative;
   gap: 6px;
-  padding: 0 12px;
+  padding: 0 9px;
   min-height: 30px;
   border-radius: 5px;
   color: var(--rule-muted);
@@ -138,7 +172,7 @@
 .rule-endpoint small code { font-size: inherit; color: var(--ink); }
 .rule-negate { color: var(--red); }
 .rule-label { display: none; }
-.rule-source button {
+.policy-rules .rule-source .rule-trace {
   width: 100%;
   min-height: 26px;
   justify-content: flex-start;
@@ -150,11 +184,22 @@
   color: var(--rule-muted);
   border: 0;
 }
+.policy-rules .rule-source .rule-to-path {
+  color: var(--green);
+  font-size: var(--text-caption);
+  background: transparent;
+  border: 0;
+  padding: 3px 0;
+  min-height: 26px;
+  gap: 6px;
+  flex: none;
+}
+.rule-source .rule-to-path:hover { text-decoration: underline; }
 .rule-file { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.rule-source button svg:first-child { margin-right: 6px; }
+.rule-trace svg:first-child { margin-right: 6px; }
 .rule-source .rule-chevron { margin-left: 6px; }
-.rule-source button b { flex: none; font-weight: 600; color: var(--ink); }
-.rule-source button:is(:hover, [aria-expanded="true"]) { color: var(--green); }
+.rule-source .rule-trace b { flex: none; font-weight: 600; color: var(--ink); }
+.policy-rules .rule-source .rule-trace:is(:hover, [aria-expanded="true"]) { color: var(--green); }
 .rule-source svg { width: 14px; height: 14px; }
 .policy-rule-card td[colspan] { padding-block: 0 12px; }
 .policy-rule-warning {
@@ -194,7 +239,7 @@
   .policy-rules { margin: 16px; }
 }
 @container (max-width: 799px) {
-  .policy-rules-disclosure { --rule-pad: 14px; }
+  .policy-rules-disclosure, .policy-page > * { --rule-pad: 14px; }
   .policy-rule-list, .policy-rule-card, .policy-rule-card tr:not([hidden]),
   .policy-rule-card :is(td, th) { display: block; }
   .policy-rule-list thead { display: none; }
@@ -217,12 +262,23 @@
   }
 
   .rule-source { grid-column: 1 / -1; min-width: 0; }
-  .rule-source button { padding-block: 8px; }
+  .rule-main .rule-source { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .policy-rules .rule-trace { min-width: 0; }
+  .policy-rules .rule-source .rule-trace { padding-block: 8px; }
   .policy-rule-warning, .rule-config { margin-top: 8px; }
 }
-@container (max-width: 690px) {
-  .policy-rules-filters { grid-template-columns: auto minmax(0, 1fr); }
-  .rule-search { grid-column: 1 / -1; }
+@container (max-width: 819px) {
+  .policy-rules-filters { grid-template-columns: minmax(0, 1fr) auto; }
+  .rule-actions { grid-column: 1/-1; }
+  .rule-search { grid-column: 1/-1; }
+  .rule-filter-toggle { grid-column: 2; grid-row: 2; }
+}
+@container (max-width: 660px) {
+  .rule-advanced:not([hidden]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rule-advanced > div { flex-wrap: wrap; }
+  .rule-advanced button { margin-left: 0; }
+  .policy-page .policy-rules-note { flex-wrap: wrap; }
+  .policy-page .policy-rules-note span:first-of-type { flex: 1; text-wrap: pretty; }
 }
 @container (531px <= width < 800px) {
   .policy-rule-card tr.rule-main {
@@ -234,20 +290,25 @@
   .rule-main :is(.rule-endpoint, .rule-service) { grid-column: auto; display: block; }
   .rule-main .rule-service { grid-column: 3 / 5; }
   .rule-label { display: block; margin-bottom: 3px; }
-  .rule-source { grid-column: 3; grid-row: 1; }
-  .rule-source button { padding-block: 2px; }
+  .rule-main .rule-source { grid-column: 3; grid-row: 1; display: block; }
+  .policy-rules .rule-source .rule-trace { padding-block: 2px; }
 }
 @container (max-width: 530px) {
   .policy-rules-disclosure > summary { gap: 7px; padding-block: 13px; }
   .policy-rules-disclosure > summary strong { font-size: 13px; text-wrap: balance; }
-  .policy-rules-filters { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .policy-rules-filters { gap: 8px; }
+  .policy-rules .rule-source .rule-to-path { min-height: 38px; }
   .rule-actions label { padding-inline: 4px; min-height: 34px; }
   .rule-search, .policy-rules-filters select { height: 42px; }
   .rule-main :is(.rule-endpoint, .rule-service) small { display: inline; margin: 0 0 0 8px; }
+}
+@container (max-width: 400px) {
+  .rule-actions:has(label:nth-child(4)) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @container (max-width: 340px) {
   .policy-rules .rule-shield { display: none; }
   .policy-rules-disclosure > summary strong { font-size: 12px; }
   .policy-rules-disclosure > summary span { padding-inline: 5px; }
-  .rule-actions label { padding-inline: 2px; gap: 4px; }
+  .rule-actions label { padding-inline: 2px; gap: 3px; }
+  .rule-filter-toggle { padding-inline: 8px; }
 }

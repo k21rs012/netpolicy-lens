@@ -1,3 +1,5 @@
+import { useEffect, useRef } from "react";
+import type { RuleSelection } from "../policyPath";
 import {
   AlertTriangle, ChevronDown, CircleHelp, LayoutGrid, Network,
   RefreshCw, Route, Wifi,
@@ -9,9 +11,19 @@ import { PathForm } from "../components/PathForm";
 import { PathResults } from "../components/PathResults";
 
 
-export function TopologyView({ snapshotId = "" }: { snapshotId?: string }) {
-  const model = usePathAnalysis(snapshotId);
-  const { data, result, error, pathIndex, setPathIndex } = model;
+export function TopologyView({ snapshotId, rulePath, clearRulePath }: {
+  snapshotId: string;
+  rulePath?: RuleSelection;
+  clearRulePath: () => void;
+}) {
+  const model = usePathAnalysis(snapshotId, rulePath);
+  const panel = useRef<HTMLElement>(null);
+  const { data, segments, preset, hints, result, error, pathIndex, setPathIndex } = model;
+  useEffect(() => {
+    if (!data || !rulePath) return;
+    panel.current?.focus({ preventScroll: true });
+    panel.current?.scrollIntoView({ block: "start" });
+  }, [data, rulePath]);
   if (!data)
     return error ? (
       <div className="empty error-state" role="alert">
@@ -26,7 +38,6 @@ export function TopologyView({ snapshotId = "" }: { snapshotId?: string }) {
       </div>
     );
   const selectedPath = result?.paths?.[pathIndex] ?? result;
-  const segments = data.nodes.filter((n) => n.type === "segment");
   const nodeById = Object.fromEntries(data.nodes.map((n) => [n.id, n]));
   return (
     <div className="topology-page">
@@ -55,7 +66,7 @@ export function TopologyView({ snapshotId = "" }: { snapshotId?: string }) {
         </div>
       </div>
       <TopologyGraph data={data} path={selectedPath?.path} />
-      <section className="path-panel">
+      <section className="path-panel" ref={panel} tabIndex={-1} aria-label="Path trace">
         <div className="section-head">
           <div>
             <small>END-TO-END REACHABILITY</small>
@@ -63,6 +74,17 @@ export function TopologyView({ snapshotId = "" }: { snapshotId?: string }) {
           </div>
           <Route />
         </div>
+        {preset && (
+          <div className="path-preset" role="status">
+            <div>
+              <strong>設定ルールから入力</strong>
+              <span>{preset.label}</span>
+              <p>{preset.notes.join(" ")} 通信条件を確認してから解析してください。NATを使う場合は変換前の宛先を指定します。</p>
+              {hints.length > 0 && <ul>{hints.map(hint => <li key={hint}>{hint}</li>)}</ul>}
+            </div>
+            <button onClick={clearRulePath}>初期値に戻す</button>
+          </div>
+        )}
         <PathForm model={model} segments={segments} />
         {error && (
           <div className="diff-note error">

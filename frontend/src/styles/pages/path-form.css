@@ -11,7 +11,7 @@
   font-size: var(--text-caption);
   gap: 6px;
 }
-.path-panel .path-controls>.path-endpoint { grid-column: span 6; }
+.path-panel .path-controls>.path-endpoint { grid-column: span 6; align-self: start; }
 .path-panel .path-controls>label select,.path-panel .path-controls>label input {
   width: 100%;
   max-width: none;
@@ -62,4 +62,27 @@
   .path-panel .path-controls button { width: 100%; margin-left: 0; }
   .path-panel .path-controls .session-assumption { align-self: flex-start; }
   .path-panel .path-verdict>small { margin-left: 0; }
+}
+
+.path-panel { scroll-margin-top: calc(var(--mobile-header-height, 94px) + 12px); }
+.path-panel:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.path-preset {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  background: var(--green-soft);
+  color: var(--ink);
+  font-size: var(--text-small);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.path-preset strong { display: inline-block; color: var(--green); margin-right: 10px; }
+.path-preset p { margin: 4px 0 0; }
+.path-preset ul { padding-left: 1.5em; margin: 6px 0 0; }
+.path-preset button { flex: none; font-size: inherit; }
+@media (max-width: 600px) {
+  .path-preset { flex-direction: column; }
+  .path-preset strong { display: block; }
 }
