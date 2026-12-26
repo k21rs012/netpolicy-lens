@@ -1,12 +1,11 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Search } from "lucide-react";
 
-import { api } from "../api";
-import { Status } from "../components/Status";
+import { RuleAction } from "../components/RuleAction";
 import type { Device, Policy } from "../types";
 
 
-export function Policies({ items }: { items: Policy[] }) {
+export function Policies({ items, deviceItems }: { items: Policy[]; deviceItems: Device[] }) {
   const [query, setQuery] = useState("");
   const [device, setDevice] = useState("");
   const [vendor, setVendor] = useState("");
@@ -16,13 +15,6 @@ export function Policies({ items }: { items: Policy[] }) {
   const [action, setAction] = useState("");
   const [protocol, setProtocol] = useState("");
   const [port, setPort] = useState("");
-  const [deviceItems, setDeviceItems] = useState<Device[]>([]);
-  useEffect(() => {
-    api
-      .devices()
-      .then((value) => setDeviceItems(value.items))
-      .catch(() => {});
-  }, []);
   const deviceMap = Object.fromEntries(deviceItems.map((x) => [x.id, x]));
   const devices = [...new Set(items.map((p) => p.device))].sort();
   const vendors = [...new Set(deviceItems.map((x) => x.vendor))].sort();
@@ -123,10 +115,14 @@ export function Policies({ items }: { items: Policy[] }) {
             onChange={(e) => setAction(e.target.value)}
           >
             <option value="">ALL</option>
-            <option value="permit">ALLOW</option>
+            <option value="permit">PERMIT</option>
             <option value="deny">DENY</option>
             <option value="reject">REJECT</option>
             <option value="restrict">RESTRICT</option>
+            <option value="jump">JUMP</option>
+            <option value="return">RETURN</option>
+            <option value="continue">CONTINUE</option>
+            <option value="unknown">UNKNOWN</option>
           </select>
         </label>
         <label>
@@ -186,7 +182,7 @@ export function Policies({ items }: { items: Policy[] }) {
                   <code>{p.dst_ports.join(", ")}</code>
                 </td>
                 <td>
-                  <Status value={p.action === "permit" ? "ALLOW" : "DENY"} />
+                  <RuleAction policy={p} />
                 </td>
                 <td>
                   <small>

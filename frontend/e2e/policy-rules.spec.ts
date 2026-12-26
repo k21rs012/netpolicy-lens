@@ -65,3 +65,45 @@ for (const width of [320, 768, 1280]) {
     await expect(rules).toContainText("jump");
   });
 }
+
+test("過去のSnapshotで機器とルールを揃え、設定動作と無効状態を区別する", async ({ page }) => {
+  const snapshots = ["latest", "older"].map(id => ({ id, name: id, created_at: "2026-01-01" }));
+  const actions = ["jump", "continue", "return", "unknown", "restrict", "permit", "deny", "reject"];
+  const requests: string[] = [];
+  await page.route("https://fonts.googleapis.com/**", route => route.abort());
+  await page.route("**/api/**", route => {
+    const url = new URL(route.request().url());
+    const id = url.searchParams.get("snapshot_id");
+    const older = id === "older";
+    const device = { id: "router", vendor: older ? "vyos" : "cisco", network_os: older ? "vyos" : "ios" };
+    if (url.pathname === "/api/devices") requests.push(id || "missing");
+    const json = url.pathname === "/api/snapshots" ? snapshots
+      : url.pathname === "/api/devices" ? { items: [device] }
+      : url.pathname === "/api/policies" ? { items: (older ? actions : ["deny"]).map((action, i) => ({
+          ...items[i], device: device.id, action, enabled: action !== "permit",
+        })) }
+      : url.pathname === "/api/matrix" ? { segments: [], cells: [], snapshot_id: id }
+      : { items: [] };
+    return route.fulfill({ json });
+  });
+  await page.goto("/");
+  const picker = page.getByLabel("解析対象Snapshot");
+  await picker.selectOption("older");
+  await page.getByRole("button", { name: "ポリシー", exact: true }).click();
+  const vendor = page.getByLabel("ポリシーのベンダー");
+  const os = page.getByLabel("ポリシーのOS");
+  await expect(vendor.locator("option")).toHaveText(["ALL", "vyos"]);
+  await vendor.selectOption("vyos");
+  await os.selectOption("vyos");
+  await expect(page.locator(".rule-action")).toHaveText(actions);
+  await expect(page.locator(".rule-action.disabled")).toHaveText("permit");
+  await expect(page.locator(".rule-disabled")).toHaveText("無効");
+  await expect(page.locator(".rule-action.disabled svg")).toHaveCount(0);
+  await expect(page.locator(".rule-action.deny, .rule-action.reject")).toHaveCount(2);
+  await picker.selectOption("latest");
+  await expect(vendor.locator("option")).toHaveText(["ALL", "cisco"]);
+  await expect(os.locator("option")).toHaveText(["ALL", "ios"]);
+  await expect(vendor).toHaveValue("");
+  await expect(page.locator(".rule-action")).toHaveText("deny");
+  expect(requests).not.toContain("missing");
+});

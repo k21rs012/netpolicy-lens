@@ -123,10 +123,11 @@
   padding: 3px 8px;
   font-weight: 600;
   border-radius: var(--radius-sm);
-  color: var(--rule-muted);
-  background: var(--rule-alt);
+  color: var(--rule-muted, var(--muted));
+  background: var(--rule-alt, var(--line));
 }
-.rule-decision:has(small) .rule-action { color: var(--rule-muted); background: var(--rule-alt); }
+.rule-action.disabled { text-decoration: line-through; }
+.rule-disabled { display: block; margin-top: 3px; font-size: var(--text-caption); color: var(--muted); }
 .rule-action.permit { color: var(--green); background: var(--green-soft); }
 .rule-action:is(.deny, .reject) { color: var(--red); background: var(--red-soft); }
 .rule-action svg { width: 13px; height: 13px; stroke-width: 2.5; }

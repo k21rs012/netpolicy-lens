@@ -1,9 +1,10 @@
 import { useId, useMemo, useState } from "react";
 import {
-  Check, ChevronDown, FileCode2, Info, Search, ShieldCheck, TriangleAlert, X,
+  ChevronDown, FileCode2, Info, Search, ShieldCheck, TriangleAlert,
 } from "lucide-react";
 
 import type { Policy } from "../types";
+import { RuleAction } from "./RuleAction";
 
 const pageSize = 25;
 const directions: Record<string, string> = {
@@ -47,7 +48,6 @@ function Endpoint({ label, values, negate, ports = ["any"], usesPorts }: {
 function RuleRow({ rule: p }: { rule: Policy }) {
   const traceId = useId();
   const [expanded, setExpanded] = useState(false);
-  const rejects = p.action === "deny" || p.action === "reject";
   const usesPorts = p.protocol.some(value => ["tcp", "udp", "sctp"].includes(value.toLowerCase()));
   const warning = p.unsupported_matches?.join(" / ") ||
     (p.confidence === "PARTIAL" ? "条件または適用順を確定できません。" : "");
@@ -56,11 +56,7 @@ function RuleRow({ rule: p }: { rule: Policy }) {
     <tbody className="policy-rule-card">
       <tr className="rule-main">
         <td className="rule-decision">
-          <span className={`rule-action ${p.action}`}>
-            {p.action === "permit" ? <Check /> : rejects ? <X /> : null}
-            {p.action}
-          </span>
-          {p.enabled === false && <small>無効</small>}
+          <RuleAction policy={p} />
         </td>
         <th scope="row" className="rule-name">
           <strong>{p.name}</strong> <span>#{p.sequence}</span>

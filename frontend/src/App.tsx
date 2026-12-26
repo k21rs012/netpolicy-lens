@@ -202,7 +202,7 @@ export default function App() {
           {page === "topology" && !snapshotLoading && <TopologyView key={`${revision}:${snapshotId}`} snapshotId={snapshotId} />}
           {page === "diff" && <SnapshotDiff key={`${revision}:${snapshots[0]?.id}`} snapshots={snapshots} />}{" "}
           {page === "snapshots" && <Snapshots items={snapshots} selected={snapshotId} select={selectSnapshot} refresh={() => refresh()} />}
-          {page === "policies" && <Policies items={policies} />}{" "}
+          {page === "policies" && <Policies key={`${revision}:${snapshotId}`} items={policies} deviceItems={devices} />}{" "}
           {page === "devices" && (
             <Devices items={devices} onSelect={setSelectedDevice} />
           )}{" "}
