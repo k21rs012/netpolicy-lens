@@ -75,6 +75,8 @@ MatrixとSnapshot Diffでは、IP familyに「自動」（APIでは省略）、I
 
 **設定に `permit` があっても、宛先まで通信できるとは限りません。** Pathでは先行ルールや適用方向、NATなどを含めて判定します。
 
+Cisco IOS / IOS-XEのNAT用ACLは、検索欄に `NAT` と入力して探せます。「NAT対象の選択」と表示されたルールで「Pathで確認」を押すと、特定できる範囲で内側と外側のインターフェースが入ります。経路の詳細や条件付きMatrixの「NATの設定行」で、ACLの一致行とNATの定義を確認できます。
+
 CiscoのDHCPインターフェースは「IP未確定」のセグメントとして残ります。ACLの番号が重複している場合は全行を残して警告し、適用順序を未確定として扱います。ACL名のない `permit` や `deny` の断片は別のACLに割り当てず、警告を表示します。過去のSnapshotにこれらの修正を反映するには元のconfigを再度取り込んでください。
 
 ### 3. Topology / Pathで特定の通信を調べる
@@ -165,20 +167,40 @@ Matrixは送信元25件 × 宛先25件ずつ取得して表示します。送信
 
 | Network OS | 経路評価で対応する処理順 |
 |---|---|
+| Cisco IOS / IOS-XE（内側から外側） | 受信ACL → 経路検索 → 送信元NAT → 送信ACL |
+| Cisco IOS / IOS-XE（外側から内側） | 受信ACL → 宛先NAT → 経路検索 → 送信ACL |
+| Cisco ASA / FTD | 宛先NAT → 実アドレス・実ポートでACL評価 → 送信元NAT |
 | Yamaha RTX | 受信NAT → 経路検索・入出力Filter → 送信NAT |
 | VyOS / RouterOS | DNAT → 経路検索 → forward Policy → SNAT |
 | Junos SRX | static/destination NAT → 経路検索 → Policy → reverse static/source NAT |
 | FortiOS | VIP DNAT → 経路検索 → Policy → Policy SNATまたはcentral SNAT |
 
-単一のIPアドレスやポートへの変換、NAT除外、ルール順序、インターフェース・IP family・プロトコル・ポートの条件を扱います。SRXではプレフィックス長が同じ静的NATとその逆方向のマッピングにも対応します。ポリシーで拒否した通信にはSNATを適用しません。ECMPでは変換結果も経路ごとに保持します。
+単一のIPアドレスやポートへの変換、NAT除外、ルール順序、インターフェース・IP family・プロトコル・ポートの条件を扱います。SRXではプレフィックス長が同じ静的NATとその逆方向のマッピングにも対応します。IOS / IOS-XEでは、送信ACLが拒否した通信でも、その直前に行った送信元NATを表示します。ECMPでは変換結果も経路ごとに保持します。
 
 複数のプール、範囲の割り当て、送信元の部分一致、解決できないオブジェクト、未対応の条件は `PARTIAL` とします。宛先の一部だけが一致する場合は、特定できるアドレス境界で分割し、NATを再評価します。動的PATは変換後の送信元ポートが未確定のため `PARTIAL` です。外側インターフェースのIPが不明なマスカレードも変換結果を確定できません。
+
+#### CiscoのIPv4 NAT
+
+**以前のSnapshotでCisco NATを調べるには、元のconfigを再度取り込んでください。** 古いSnapshotはそのまま残ります。静的NATの公開IPが機器のサブネット外にあるときは、Destinationで「NAT · 公開IP」を選びます。この項目は宛先専用で、直結経路には加えません。
+
+**IOS / IOS-XE** では `ip nat inside` と `ip nat outside` を指定したインターフェース間で `ip nat inside source` を評価します。
+
+- 単一ホストの静的NATとTCP・UDPの静的PATを双方向に評価します。たとえば `ip nat inside source static tcp 10.0.0.10 443 203.0.113.10 8443` では、外側からの宛先 `203.0.113.10:8443` が `10.0.0.10:443` に変わります。内側から逆方向を調べるときはSource portに `443` を指定します。
+- `list ACL名 interface IF名 overload` と `list ACL名 pool プール名`（`overload` を含む）では、静的変換を優先し、標準・拡張ACLを順に照合します。`permit` は変換対象、`deny` と暗黙の拒否はそのルールでの変換対象外です。転送の許可・拒否は別途、インターフェースに適用したACLで判定します。
+- 外側IPが固定なら変換後のIPを表示します。DHCPのため出口の宛先範囲が不明でも、内側をSource、外側をDestinationに選び、Source IPを指定するとNAT用ACLを照合できます。Destination IPは空欄にします。経路全体は `UNKNOWN` のままです。
+- `route-map`、VRFをまたぐ変換、`ip nat outside source`、複数IPのプールや変換先が競合する設定では、確定できない変換を適用しません。
+
+**ASA 8.3以降 / FTD** では、明示的な `(実側nameif,公開側nameif)` のペアを使うCLI設定を評価します。object NATの単一ホストの静的NAT、TCP・UDPの `service` による静的PAT、`dynamic interface`、manual NATの単純な送信元変換に対応します。manual、auto、`after-auto` の順序を考慮します。実際の転送先とNATの指定が一致しない場合や、twice NATなど未対応の条件は `PARTIAL` です。FTDのアプリケーション識別や実行時の検査結果は含みません。
+
+#### FortiOSのNAT
 
 FortiOSでは、IPv4の単一IPのVIP、TCP・UDPの単一ポート転送、VIPグループ、単一IPのoverload・one-to-one IPプールに対応します。インターフェースのサブネット外にある公開VIPは「VIP · 名前」の論理セグメントとして選択できます。VIP名とmapped IPを区別するため、VIP用のポリシーだけでは内部IPへの直接通信を許可しません。
 
 central NATが有効な場合はポリシー側のSNATを無視し、`move` を反映した `central-snat-map` の順序で評価します。central SNATではインターフェース、アドレス、プロトコル、ポートの条件とNAT除外を扱います。ポリシーの `fixedport` やcentral SNATの明示的な単一ポート変換は確定値として扱います。`port-preserve` だけでは動的PATのポートは確定しません。設定を再度取り込むと、新しい解析モデルを別のSnapshotに保存します。
 
 FortiOSで `PARTIAL` になるのは、VIP範囲、負荷分散、重複一致、未参照VIPのローカル処理、複数プール、プール範囲、ポート範囲の変換、VIPの逆方向SNATの優先順位、NGFW policy-basedモードです。非VIPの拒否ルールで `match-vip` が省略されるなど、VIPへの適用を確定できない場合も同様です。FortiOSのIPv6 NATには対応していません。
+
+#### Yamaha RTXのNAT
 
 Yamaha RTXでは、インターフェースに適用された単一の `masquerade` ディスクリプターを扱います。外側アドレスには固定IPv4またはLANの `primary` を指定できます。TCP・UDPの静的IPマスカレード（単一ポートと `外側port=内側port`）、逆方向の固定変換、動的な送信元変換に対応します。
 
@@ -188,7 +210,9 @@ RTXのIPCP・MAP-Eなどの動的アドレス、アドレスやポートの範�
 
 旧モデルのSnapshotを更新するには元のconfigを再度取り込んでください。新たに取り込んだ設定に未対応の条件がある場合は、再取り込みを案内せずに解析できない理由を表示します。RTX1200実機での通信は未検証です。
 
-NAT設定を読み取れても、経路上での変換を評価できない場合があります。PAN-OSとCisco IOS・ASA・FTDのNAT処理順には未対応です。処理順に対応していない機器でNATを含む経路は `PARTIAL` になります。
+#### NATの制限
+
+NAT設定を読み取れても、経路上での変換を評価できない場合があります。PAN-OSとCisco NX-OSのNAT処理順には未対応です。処理順に対応していない機器でNATを含む経路は `PARTIAL` になります。
 
 単一ルールのtwice NAT、複数のSRX rule-setの優先関係、条件付きの静的NAT逆変換、NAT64、プールごとの分岐、実セッションに基づく戻り通信にも対応していません。
 
@@ -212,7 +236,7 @@ DNAT後の機器自身宛てはinputで評価します。機器発通信はprero
 
 | Network OS | 主な読み取り対象 |
 |---|---|
-| Cisco IOS / IOS-XE | Interface、VLAN、IPv4/IPv6 ACLとbinding、static route、static/PAT NAT |
+| Cisco IOS / IOS-XE | Interface、VLAN、IPv4/IPv6 ACLとbinding、static route、IPv4静的NAT・静的PAT・ACLによる動的NAT |
 | Cisco NX-OS | Ethernet/SVI、VLAN、IPv4/IPv6 ACLとbinding、static route |
 | Cisco ASA / FTD | Interface/nameif、Zone、Network Object、extended ACL、access-group、static route、object/manual NAT |
 | Juniper Junos / SRX | set・階層形式、Interface、VLAN、Zone、Address Book/Set、Policy、application、static route、NAT |
@@ -376,6 +400,8 @@ GET /api/reachability?src=cisco-lab-vlan-10&dst=cisco-lab-vlan-90&protocol=tcp&p
 | `path` / `steps` / `flow` | 互換用の先頭経路。複数候補全体を表さない |
 | `flow.original` / `flow.current` | 元の通信情報／当該経路の最終通信情報。各hopのflow.currentはPolicy評価時点 |
 | hopの `packet_in` / `packet_out` | 受信時／処理後の通信情報 |
+| `nat_preview` | 経路未確定時に、選択した出口を仮定して照合したIOSのNAT用ACL。変換は未適用 |
+| `steps[].nat[].acl` | IOSのNAT用ACL名、一致結果（`MATCH`、`EXCLUDED`、`PARTIAL`）、根拠の設定行 |
 | NAT効果の `before` / `after` / `applied` | 変換前後と適用の有無 |
 
 Importはmultipartの `files`（複数可）、任意の `snapshot_name` と共通の `parser_id`、ファイル名をキーにしたJSON文字列の `parser_ids` / `sites` を受け取ります。ファイルごとの `parser_ids` が共通の `parser_id` より優先されます。単一configの検出には `file` を使います。
@@ -427,7 +453,8 @@ Parserを追加する場合は、`BaseConfigParser` を実装し、`parser_id`�
 
 - [Yamaha NAT descriptor仕様](https://www.rtpro.yamaha.co.jp/RT/docs/nat-descriptor/command.html)、[NATとFilterの適用位置](https://www.rtpro.yamaha.co.jp/RT/FAQ/IP-Filter/apply-filter-to-interface.html)
 
-- [Cisco NAT処理順（受信ACLはNAT前）](https://www.cisco.com/c/en/us/support/docs/ip/network-address-translation-nat/6209-5.html)
+- [Cisco IOSのNAT処理順](https://www.cisco.com/c/en/us/support/docs/ip/network-address-translation-nat/6209-5.html)、[IOS XEのNAT設定](https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/ipaddr_nat/configuration/xe-3s/nat-xe-3s-book/iadnat-addr-consv.html)
+- [ASAのNATとルール順](https://www.cisco.com/c/en/us/td/docs/security/asa/asa918/configuration/firewall/asa-918-firewall-config/nat-basics.html)、[ASAのACLと実アドレス](https://www.cisco.com/c/en/us/td/docs/security/asa/asa918/configuration/firewall/asa-918-firewall-config.pdf#page=52)、[FTDのアクセス制御](https://www.cisco.com/c/en/us/td/docs/security/firepower/70/fdm/fptd-fdm-config-guide-700/fptd-fdm-access.html)
 
 ## ライセンス
 

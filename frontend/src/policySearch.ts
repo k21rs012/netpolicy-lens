@@ -114,7 +114,7 @@ function ruleQuery(text: string) {
       matchesPort(p.src_ports ?? [], port) || matchesPort(p.dst_ports, port));
     if (/^#\d+$/.test(query)) return String(p.sequence) === query.slice(1);
     if (isAny(query)) return [p.src, p.dst, p.src_ports ?? ["any"], p.dst_ports].some(values => values.some(isAny));
-    return [p.id, p.name, p.device, p.interface, p.direction, p.from_zone, p.to_zone, p.action, p.jump_target,
+    return [p.id, p.name, p.device, p.interface, p.nat_usage && "NAT", p.direction, p.from_zone, p.to_zone, p.action, p.jump_target,
       ...p.src, ...p.dst, ...p.protocol, ...(p.src_ports ?? []), ...p.dst_ports, ...(p.states ?? []),
       p.trace?.source_file, p.trace?.raw_config, ...(p.unsupported_matches ?? []),
     ].some(v => v?.toLowerCase().includes(query));

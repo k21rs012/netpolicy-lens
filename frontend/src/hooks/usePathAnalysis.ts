@@ -29,14 +29,14 @@ export function usePathAnalysis(snapshotId: string, selection?: RuleSelection) {
   const segments = useMemo(() => data?.nodes.filter(n => n.type === "segment") ?? [], [data]);
   const preset = useMemo(() => selection && data
     ? pathForRule(selection.rule, selection.filters, segments.map(n => ({
-        id: n.entity_id, networks: n.networks ?? [], type: n.segment_type ?? "",
+        id: n.entity_id, networks: n.networks ?? [], type: n.segment_type ?? "", destinationOnly: n.destination_only,
       })))
     : undefined, [data, selection, segments]);
 
   useLayoutEffect(() => {
     if (!data) return;
     invalidatePath();
-    const src = segments[0]?.entity_id ?? "";
+    const src = segments.find(n => !n.destination_only)?.entity_id ?? "";
     setConditions(preset?.conditions ?? { ...defaultPath, src, dst: segments[1]?.entity_id ?? src });
   }, [data, segments, preset]);
 

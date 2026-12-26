@@ -15,7 +15,8 @@ const directions: Record<string, string> = {
 };
 function binding(p: Policy) {
   const direction = directions[p.direction || ""];
-  if (p.interface) return `${p.interface} / ${direction || "方向未確定"}`;
+  if (p.interface) return `${p.interface} / ${direction || "方向未確定"}${p.nat_usage ? " · NAT対象の選択にも使用" : ""}`;
+  if (p.nat_usage) return "NAT対象の選択（転送可否は別判定）";
   if (p.from_zone || p.to_zone) return `${p.from_zone || "any"} → ${p.to_zone || "any"}`;
   return direction || "適用先未確認（定義のみ・NAT／管理用など）";
 }

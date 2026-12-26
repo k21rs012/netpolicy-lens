@@ -20,7 +20,7 @@ export function PathForm({ model, segments }: {
         Source
         <select aria-describedby={hasLocalEndpoint ? "source-local-hint" : undefined} aria-label="Source" value={src} onChange={(e) => update({ src: e.target.value })}>
           {!src && <option value="">入口を選択</option>}
-          {segments.map((n) => (
+          {segments.filter(n => !n.destination_only).map((n) => (
             <option key={n.id} value={n.entity_id}>
               {optionLabel(n)}
             </option>

@@ -1,12 +1,7 @@
 import { AlertTriangle, ArrowRight, WifiOff } from "lucide-react";
 import { Status } from "./Status";
-import type { Packet, ReachabilityData, TopologyNode } from "../types";
-
-function packetSummary(packet: Packet) {
-  const endpoint = (addresses: string[], port: number | null) =>
-    `${addresses.join(", ") || "不明"}${port != null ? ` (port ${port})` : ""}`;
-  return `${endpoint(packet.source_addresses, packet.source_port)} → ${endpoint(packet.destination_addresses, packet.destination_port)}`;
-}
+import type { ReachabilityData, TopologyNode } from "../types";
+import { ConfigLine, NatEvidence, packetSummary } from "./NatEvidence";
 
 interface Props {
   result: ReachabilityData;
@@ -26,7 +21,13 @@ export function PathResults({ result, pathIndex, onSelectPath, nodeById }: Props
         <small>受信ACLのルール順と条件を評価しています。下の経路全体の判定とは異なり、NAT・出口側・後続機器の許可を保証しません。</small>
         {result.ingress_acl.trace && <details><summary>一致した設定行</summary><pre>{result.ingress_acl.trace.raw_config}</pre><small>{result.ingress_acl.trace.source_file}:{result.ingress_acl.trace.line_start}</small></details>}
       </section>}
-      {result.ingress_acl && <h3>経路全体の判定</h3>}
+      {!!result.nat_preview?.length && (
+        <section className="nat-preview" aria-label="NAT対象の確認">
+          <strong>選択した出口でのNAT対象</strong>
+          <NatEvidence effects={result.nat_preview} preview />
+        </section>
+      )}
+      {(result.ingress_acl || !!result.nat_preview?.length) && <h3>経路全体の判定</h3>}
       <div className="path-verdict">
         <Status value={result.result} />
         <span>
@@ -104,38 +105,27 @@ export function PathResults({ result, pathIndex, onSelectPath, nodeById }: Props
             </div>
             <div className="hop-reason">
               <b>{step.reason}</b>
-              <small>route: {step.route || "connected/inferred"}{step.next_hop ? ` · next-hop: ${step.next_hop}` : ""}</small>
-              {step.flow && (
+              {(step.route || !step.nat?.length) && (
+                <small>route: {step.route || "connected/inferred"}{step.next_hop ? ` · next-hop: ${step.next_hop}` : ""}</small>
+              )}
+              {step.flow && !step.nat?.some(item => item.applied) && (
                 <small>
                   評価アドレス: {step.flow.current.source_addresses.join(", ") || "不明"}
                   {" → "}{step.flow.current.destination_addresses.join(", ") || "不明"}
                 </small>
               )}
-              {!!step.nat?.length && step.packet_in && step.packet_out && (
-                <small>
-                  受信時: {packetSummary(step.packet_in)}
-                  <br />処理後: {packetSummary(step.packet_out)}
-                </small>
-              )}
-              {!!step.nat?.length && step.nat.map((item) => (
-                <small key={`${item.type}:${item.name}`}>
-                  NAT: {item.name} ({item.type}, {item.confidence})
-                  {` · ${item.applied ? "適用済み" : item.type === "exclude" && item.confidence === "EXACT" ? "除外" : "未適用"}`}
-                  {item.before && item.after && item.applied && (
-                    <><br />変換前: {packetSummary(item.before)}<br />変換後: {packetSummary(item.after)}</>
-                  )}
-                  {item.evaluation_order ? ` · ${item.evaluation_order}` : ""}
-                  {item.note ? ` · ${item.note}` : ""}
-                </small>
-              ))}
-              {step.trace && (
-                <>
-                  <code>{step.trace.raw_config}</code>
-                  <small>
-                    {step.trace.source_file}:{step.trace.line_start}
-                  </small>
-                </>
-              )}
+              {!!step.nat?.length && <NatEvidence effects={step.nat} />}
+              {step.chains && step.chains.length > 1 && !!step.nat?.length ? (
+                <details className="hop-filters">
+                  <summary>転送ACLの判定（{step.chains.length}件）</summary>
+                  {step.chains.map((chain, index) => (
+                    <div key={index}>
+                      <b>{chain.chain} · {chain.result}</b>
+                      {chain.trace ? <ConfigLine trace={chain.trace} /> : <small>{chain.reason}</small>}
+                    </div>
+                  ))}
+                </details>
+              ) : step.trace && <ConfigLine trace={step.trace} />}
             </div>
             <Status value={step.result} />
           </article>

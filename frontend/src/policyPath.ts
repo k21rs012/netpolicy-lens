@@ -8,7 +8,7 @@ export const defaultPath = {
 };
 export type PathConditions = typeof defaultPath;
 export type RuleSelection = { rule: Policy; filters: RuleFilters };
-type PathSegment = Pick<Segment, "id" | "networks" | "type">;
+type PathSegment = Pick<Segment, "id" | "networks" | "type"> & { destinationOnly?: boolean };
 type InputField = Exclude<keyof PathConditions, "assumeSession">;
 type RulePath = {
   label: string;
@@ -69,8 +69,10 @@ export function pathForRule(rule: Policy, filters: RuleFilters, segments: PathSe
   const portQuery = bothPorts ? undefined : searchedPort;
   const source = endpoint(src, rule.src_negate, filters.source, ipQuery);
   const destination = endpoint(dst, rule.dst_negate, filters.destination, ipQuery);
-  const sourceId = segmentFor(segments, rule.src_segments, source, true);
-  const destinationId = segmentFor(segments, rule.dst_segments, destination);
+  const nat = rule.interface ? undefined : rule.nat_usage;
+  const sourceId = segmentFor(segments.filter(s => !s.destinationOnly), nat?.inside ?? rule.src_segments, source, true);
+  const destinationId = segmentFor(segments, nat?.outside ?? rule.dst_segments, destination);
+  if (nat) notes.push("NAT対象を選ぶACLです。転送可否はインターフェースのACLで判定します。");
   const protocols = rule.protocol.map(value => value.toLowerCase());
   const proto = filters.protocol.toLowerCase() || single(protocols) || "";
   const protocol = proto === "icmpv6" ? "icmp" : [...portProtocols, "icmp"].includes(proto) ? proto : "";

@@ -1,5 +1,6 @@
 import { ChevronRight, CircleHelp, FileCode2, X } from "lucide-react";
 import type { Cell, Segment } from "../types";
+import { NatEvidence } from "./NatEvidence";
 import { Status } from "./Status";
 
 export function Detail({
@@ -83,7 +84,7 @@ export function Detail({
             <div className="trace-line">
               <span>{i + 1}</span>
               <b>{t.device}</b>
-              <small>{t.interface || "zone policy"}</small>
+              <small>{t.interface || (t.nat?.length ? "NAT" : "zone policy")}</small>
               {t.path_index && <small>経路 {t.path_index} · {t.path_result}</small>}
             </div>
             <div className="trace-rule">
@@ -94,6 +95,7 @@ export function Detail({
                 </b>
                 <code>{t.trace?.raw_config || t.service}</code>
                 {t.reason && <small>{t.service}: {t.reason}</small>}
+                {!!t.nat?.length && <NatEvidence effects={t.nat} preview={t.preview} />}
                 {t.route && <small>経路: {t.route}{t.next_hop ? ` · next-hop: ${t.next_hop}` : ""}</small>}
                 <small>
                   {t.trace && `${t.trace.source_file}:${t.trace.line_start}`}

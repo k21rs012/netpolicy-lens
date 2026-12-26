@@ -1,4 +1,4 @@
-.ingress-acl-result {
+.ingress-acl-result, .nat-preview {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   padding: 14px;
@@ -10,3 +10,52 @@
 .ingress-acl-result small { color: var(--muted); line-height: 1.6; }
 .ingress-acl-result pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .ingress-acl-result summary { cursor: pointer; }
+
+.nat-preview { font-size: var(--text-small); }
+.nat-evidence, .hop-filters {
+  margin-top: var(--space-sm);
+  min-width: 0;
+  color: var(--ink);
+  font-size: var(--text-caption);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.nat-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  margin: 6px 0;
+  padding-inline-start: 10px;
+  border-left: 2px solid var(--line);
+}
+.nat-evidence .nat-selector { display: flex; gap: 4px 10px; flex-wrap: wrap; align-items: baseline; }
+.nat-selector strong, .nat-evidence summary, .hop-filters summary { color: var(--blue); }
+.nat-evidence summary, .hop-filters summary { cursor: pointer; font-weight: 600; }
+.nat-translation { font: 500 var(--text-caption)/1.65 'IBM Plex Mono', monospace; }
+.nat-evidence p, .nat-evidence .nat-entry small, .hop-filters small {
+  margin: 0;
+  font: inherit;
+  color: var(--muted);
+}
+.nat-evidence .nat-entry code, .hop-filters code {
+  display: block;
+  white-space: pre-wrap;
+  word-break: normal;
+  overflow-wrap: anywhere;
+  font: 400 var(--text-caption)/1.6 'IBM Plex Mono', monospace;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  border-radius: var(--radius-sm);
+  padding: 6px;
+  margin: 5px 0 0;
+}
+
+.trace-rule > div > small { display: block; margin-top: 4px; }
+.hop-list article:has(.nat-entry) { align-items: start; }
+.hop-list article:has(.nat-entry) > div > small,
+.hop-list article:has(.nat-entry) > div > p {
+  font-size: var(--text-caption);
+  color: var(--muted);
+}
+.hop-list article:has(.nat-entry) .hop-reason > b { font-size: var(--text-small); }
+.hop-filters > div { margin-top: var(--space-sm); }

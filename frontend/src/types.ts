@@ -14,6 +14,8 @@ export interface Segment {
   vlan_id?: number;
 }
 export interface Trace {
+  nat?: NatEffect[];
+  preview?: boolean;
   path_index?: number;
   path_result?: Result;
   device: string;
@@ -97,6 +99,7 @@ export interface DeviceDetail {
   unsupported: ParserWarning[];
 }
 export interface Policy {
+  nat_usage?: { inside: string[]; outside: string[] };
   src_segments?: string[];
   dst_segments?: string[];
   jump_target?: string | null;
@@ -202,6 +205,7 @@ export interface TopologyNode {
   network_os?: string;
   device?: string;
   segment_type?: string;
+  destination_only?: boolean;
   networks?: string[];
 }
 export interface TopologyEdge {
@@ -232,6 +236,27 @@ export interface FlowState {
   original: Packet;
   current: Packet;
 }
+export interface NatEffect {
+  acl?: {
+    name: string;
+    result: "MATCH" | "EXCLUDED" | "PARTIAL";
+    reason: string;
+    trace?: Trace["trace"] | null;
+  } | null;
+  trace?: Trace["trace"] | null;
+  name: string;
+  type: string;
+  translated_src?: string;
+  translated_dst?: string;
+  translated_port?: number;
+  stage?: "source" | "destination";
+  applied?: boolean;
+  before?: Packet | null;
+  after?: Packet | null;
+  evaluation_order?: string;
+  confidence: "EXACT" | "PARTIAL";
+  note?: string;
+}
 export interface ReachabilityStep {
   packet_in?: Packet | null;
   packet_out?: Packet | null;
@@ -244,21 +269,8 @@ export interface ReachabilityStep {
   policy: string | null;
   route?: string;
   next_hop?: string | null;
-  nat?: {
-    name: string;
-    type: string;
-    translated_src?: string;
-    translated_dst?: string;
-    translated_port?: number;
-    stage?: "source" | "destination";
-    applied?: boolean;
-    before?: Packet | null;
-    after?: Packet | null;
-    evaluation_order?: string;
-    confidence: "EXACT" | "PARTIAL";
-    note?: string;
-  }[];
-  chains?: { result: Result; reason: string; policy: string | null; chain?: string }[];
+  nat?: NatEffect[];
+  chains?: { result: Result; reason: string; policy: string | null; chain?: string; trace?: Trace["trace"] | null }[];
   trace?: {
     source_file: string;
     line_start: number;
@@ -275,6 +287,7 @@ export interface ReachabilityPath {
   route_reason?: string | null;
 }
 export interface ReachabilityData {
+  nat_preview?: NatEffect[];
   source_mode?: "segment" | "ingress";
   ingress_acl?: ReachabilityStep | null;
   paths?: ReachabilityPath[];
