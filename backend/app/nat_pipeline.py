@@ -64,6 +64,15 @@ def _interface_match(names: list[str], config: CanonicalConfig, segment: Segment
         return "FULL"
     if segment is None:
         return "PARTIAL"
+    if config.device.network_os == "srx":
+        # Keep a missing selector in the model so a config fragment can be
+        # inspected. Absence of the referenced zone cannot prove a mismatch.
+        members = [i for i in config.interfaces if i.segment_id == segment.id and not i.disabled]
+        hits = sum(i.name in names or i.zone in names for i in members)
+        if hits:
+            return "FULL" if hits == len(members) else "PARTIAL"
+        known = {v for i in config.interfaces for v in (i.name, i.zone) if v}
+        return "PARTIAL" if set(names) - known else "NONE"
     values = {v for i in config.interfaces if i.segment_id == segment.id for v in (i.name, i.zone) if v}
     if all(n.startswith("!") for n in names):
         return "NONE" if any(fnmatchcase(v, n[1:]) for n in names for v in values) else "FULL"
@@ -193,7 +202,8 @@ def apply_nat_stage(config: CanonicalConfig, packet: Packet, ingress: Segment,
                            evaluation_order=ORDERS.get(config.device.network_os))
         try:
             if match != "FULL":
-                raise ValueError("NAT条件が部分一致または未解決です: " + "; ".join(rule.unsupported_matches))
+                details = "、".join(rule.unsupported_matches)
+                raise ValueError("NAT条件が部分一致または未解決です" + (f"（{details}）" if details else ""))
             if config.device.network_os not in ORDERS:
                 raise ValueError("このNetwork OSのNAT処理順は未対応です")
             if config.device.network_os == "rtx" and rule.dynamic_port and packet.protocol not in {"tcp", "udp"}:

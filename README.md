@@ -29,11 +29,13 @@ docker compose down
 「Config Import」ではファイルを1つずつ選ぶほか、複数のファイル、フォルダ、ZIPをまとめて取り込めます。機器ごとに設定をテキストで貼り付けることもできます。
 
 1. 設定を選択するか貼り付けて「検出プレビュー」を押します。
-2. 機器ごとにNetwork OSを確認します。自動検出の結果に確認が必要な場合は、手動で指定してください。
+2. 機器ごとにNetwork OSを確認します。検出スコアが50%未満、または上位2候補の差が5ポイント以内のファイルは、表示された候補を参考にOSを選んでください。たとえばIOS 15.2の設定断片では、IOSとIOS-XEの両方が候補に残ることがあります。
 3. 必要に応じてSiteを入力し、「Import」を押します。
 4. デバイスの詳細や「Parser Debug」で、警告（Warning）、未対応の設定（Unsupported）、該当する設定行を確認します。一部のファイルで解析に失敗した場合は、ファイルごとの結果を確認してください。解析に成功した機器の設定は保存されます。
 
 1回の取り込みで保存した構成を「Snapshot」と呼びます。画面上部の「解析対象Snapshot」で過去の構成を選ぶと、Matrix、Path、デバイス、ポリシー、Parser Debug、JSONの出力対象が切り替わります。ブラウザは選択したSnapshotを記憶し、再読み込みしても同じ構成を表示します。新たに設定を取り込んだりサンプルを作成したりすると、新しいSnapshotに切り替わります。
+
+パーサーの更新後に新しい読み取り結果を確認するには、元のconfigを再取り込みしてください。保存済みのSnapshot内の解析モデルは自動更新されません。
 
 「Snapshots」または「履歴を管理」から、名前やIDでの検索、名前の変更、削除ができます。名前を変更してもID、作成日時、保存済みの解析モデルは変わりません。[Snapshot Diff](#通信条件付きsnapshot-diff)では比較する2件を個別に選べます。
 
@@ -65,9 +67,13 @@ docker compose down
 | Protocol・Port・IP familyのいずれかを指定 | Pathと同じ処理で経路、ポリシー、NAT、ECMPを評価した結果 |
 | Protocolを空にしてPortまたはIP familyを指定 | TCP・UDP・SCTPを個別に評価した結果。判定が分かれた場合は `PARTIAL` |
 
+設定ルールの概要でも、入口・出口のインターフェースやVLANが一致しないルールと、無効なルールを除外します。Zoneの一部だけに適用される場合やインターフェースリストを解決できない場合は、候補として表示します。
+
 通信条件を指定したときは、セグメント全体を対象に、送信元ポートを指定しない新規通信として評価します。ポート範囲、`any`、ルールの順序、暗黙の拒否、ジャンプ先、解決できない条件も判定に含めます。Snapshot Diffでも、同じ条件で設定の概要と経路の判定を切り替えられます。
 
 MatrixとSnapshot Diffでは、IP familyに「自動」（APIでは省略）、IPv4、IPv6を選べます。経路評価で「自動」のまま両方が候補に残る場合や、選んだIP familyのアドレスがセグメントにない場合は `UNKNOWN` です。ページの切り替え、検索、キャッシュの利用時も選択したIP familyを引き継ぎます。ICMPを調べるときはProtocolにIPv4なら `icmp`、IPv6なら `icmpv6` を指定してください。
+
+PAN-OSで `application ssl` などのApp-ID条件がある場合、ポートだけではアプリケーションを識別できません。サービス条件に一致しても `PARTIAL` とし、理由を表示します。`application-default` で既知の標準ポートから外れる通信はそのルールに一致せず、後続のルールを評価します。
 
 #### ACL・Policyを検索して経路を確認する
 
@@ -152,6 +158,10 @@ Matrixは送信元25件 × 宛先25件ずつ取得して表示します。送信
 ### 経路・ECMP
 
 直結経路と静的経路を最長プレフィックス一致とメトリックで比較し、同順位の候補を個別に評価します。同じ出口に複数の次の転送先（next-hop）がある場合や、出口が複数ある場合に対応します。next-hopの再帰的な解決、IPv6のスコープ付きnext-hop、VRF、`blackhole`・`reject`・`unreachable` も扱います。
+
+`Null0`、`nullroute`、`gateway null`、`blackhole`、`nexthop discard` など、選択した経路が破棄を指示する場合は、該当ホップとPathに `NO_ROUTE` と破棄対象の宛先を表示します。たとえば `/24` のうち `/25` だけを破棄し、残りを許可する場合、セグメント全体の判定は `PARTIAL` です。
+
+AOS-CX、EOS、AlliedWare Plusでは静的経路の末尾の距離を比較します。IOS、IOS-XE、NX-OS、AlliedWare Plus、VyOSでは距離255の経路を候補から外します。PAN-OSの `metric 255` は比較対象に残ります。
 
 途中で経路が合流しても、適用したポリシーの履歴とNAT後の通信情報は経路ごとに保持します。待機経路は同順位のECMP候補に含めません。VyOSではnext-hopやインターフェースごとの `distance`、`disable`、`distance 255` を反映します。`distance` を省略した場合の比較値は通常1、FortiOSでは10です。
 
@@ -254,8 +264,10 @@ DNAT後の機器自身宛てはinputで評価します。機器発通信はprero
 | Arista EOS | Interface、VLAN/SVI、IPv4/IPv6 ACL、ip access-group、static route |
 | AlliedWare Plus | Interface、VLAN/IP interface、software/hardware ACL、VLAN hardware filter、static route |
 | VyOS | set・1.4.x階層形式、Interface/VIF、Zone/local、Firewall chain・Group・state、static/ECMP/terminal route、NAT |
-| ExtremeXOS / VOSS | VLAN/SVI、IPv4アドレス、静的経路、動的ACL（ExtremeXOS）、複数行のACE（VOSS） |
+| ExtremeXOS / VOSS | VLAN/SVIのIPv4・IPv6アドレス、静的経路、動的ACL（ExtremeXOS）、複数行のACEと有効状態（VOSS） |
 | MikroTik RouterOS | VLAN/Interface、IPv4/IPv6 Address List・Firewall Filter・static/ECMP route、IPv4 source/destination NAT |
+
+VOSSでは `filter acl ace <ACL番号> <ACE番号> enable` で有効にしたACEだけを判定します。`enable` がない場合は警告を表示し、明示的に停止したACLやACEも判定から外します。IPv6は `ipv6 interface address`、`pktType ipv6`、`filter acl ace ipv6` などを読み取ります。IPv4のルールをIPv6通信には適用しません。
 
 **FortiOSの複数VDOM、PAN-OSの複数vsysを含むファイル**は、同じ名前のルールやオブジェクトを混ぜないため取り込みを停止します。対象のVDOMまたはvsysごとに、必要なインターフェースや参照先の設定を含めてファイルを分けてください。
 
@@ -454,6 +466,8 @@ Parserを追加する場合は、`BaseConfigParser` を実装し、`parser_id`�
 
 ## 仕様確認に使った資料
 
+- [VOSSのACLとACEの既定状態](https://documentation.extremenetworks.com/VOSS/SW/87/VOSSUserGuide/GUID-428C52C9-C394-4E15-8AF0-F77C729467C3.shtml)、[VOSS IPv6](https://documentation.extremenetworks.com/VOSS/SW/81x/ConfigIPv6VOSS_8.1.5_CG.pdf#page=49)、[ExtremeXOSのVLANアドレス](https://documentation.extremenetworks.com/exos_commands_30.7/GUID-DA554845-5824-40EC-9F8D-1C7B97A7392B.shtml)
+- [PAN-OSのapplication-default](https://docs.paloaltonetworks.com/ngfw/administration/app-id/application-default)、[AlliedWare Plusの経路選択](https://www.alliedtelesis.com/sites/default/files/file/2021-12/Route_Selection_Feature_Overview_Guide.pdf#page=9)
 - [VyOS 1.4 Firewall](https://docs.vyos.io/en/1.4/configuration/firewall/)、[Zone](https://docs.vyos.io/en/1.4/configuration/firewall/zone.html)、[Static routing](https://docs.vyos.io/en/1.4/configuration/protocols/static.html)、[NAT44](https://docs.vyos.io/en/1.4/configuration/nat/nat44.html)
 - [SRX NAT overview](https://www.juniper.net/documentation/us/en/software/junos/nat/topics/topic-map/security-nat-overview.html)、[RouterOS packet flow](https://help.mikrotik.com/docs/spaces/ROS/pages/328227/Packet%2BFlow%2Bin%2BRouterOS)
 - [FortiOS fixed port](https://docs.fortinet.com/document/fortigate/6.2.1/technical-note-fixed-port-on-firewall-policy/12/fd40732)、[Routing concepts](https://docs.fortinet.com/document/fortigate/7.2.10/administration-guide/139692/routing-concepts)

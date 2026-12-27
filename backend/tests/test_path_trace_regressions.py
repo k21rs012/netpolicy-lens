@@ -270,6 +270,7 @@ filter acl vlan 10 1
 filter acl ace 1 10
 filter acl ace ip 1 10 src-ip 10.0.1.0/24 dst-ip 10.0.2.0/24 protocol icmp
 filter acl ace action 1 10 drop
+filter acl ace 1 10 enable
 """
     config, _ = ParserRegistry.parse(raw, "voss.conf", parser_id="extreme_voss")
     assert len(config.policies) == 1

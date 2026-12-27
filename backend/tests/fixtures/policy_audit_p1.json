@@ -1429,9 +1429,11 @@
       "filter acl ace 1 10",
       "filter acl ace ip 1 10 src-ip 10.0.1.0/24 dst-ip 10.0.2.0/24 protocol tcp dst-port 443",
       "filter acl ace action 1 10 permit",
+      "filter acl ace 1 10 enable",
       "filter acl ace 1 20",
       "filter acl ace ip 1 20 src-ip 10.0.1.0/24 dst-ip 10.0.2.0/24 protocol tcp dst-port 22",
       "filter acl ace action 1 20 drop",
+      "filter acl ace 1 20 enable",
       "ip route 0.0.0.0 0.0.0.0 10.0.2.254 enable"
     ],
     "checks": [
@@ -1454,9 +1456,11 @@
       "filter acl ace 1 10",
       "filter acl ace ip 1 10 dst-ip 10.0.2.0/24 protocol tcp dst-port 443",
       "filter acl ace action 1 10 permit",
+      "filter acl ace 1 10 enable",
       "filter acl ace 1 20",
       "filter acl ace ip 1 20 dst-ip 10.0.2.0/24 protocol tcp dst-port 22",
       "filter acl ace action 1 20 drop",
+      "filter acl ace 1 20 enable",
       "vlan create 30 name DEV type port",
       "interface Vlan 30",
       " ip address 10.0.3.1/24",
@@ -1483,9 +1487,11 @@
       "filter acl ace 1 10",
       "filter acl ace ip 1 10 src-ip 10.0.1.0/24 dst-ip 10.0.2.0/24 protocol tcp dst-port 443",
       "filter acl ace action 1 10 permit",
+      "filter acl ace 1 10 enable",
       "filter acl ace 1 20",
       "filter acl ace ip 1 20 src-ip 10.0.1.0/24 dst-ip 10.0.2.0/24 protocol tcp dst-port 22",
       "filter acl ace action 1 20 drop",
+      "filter acl ace 1 20 enable",
       "ip route 10.0.2.0 255.255.255.128 10.0.1.99 enable"
     ],
     "checks": [

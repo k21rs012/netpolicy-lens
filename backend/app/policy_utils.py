@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from .models import Policy, ServiceMatch
+from typing import Literal
+
+from .models import Interface, Policy, ServiceMatch
 
 
 DEFINITION_ONLY_NETWORK_OSES = {
@@ -18,6 +20,60 @@ SERVICE_PORTS = {
     "domain": 53,
     "dns": 53,
 }
+
+
+Coverage = Literal["NONE", "FULL", "PARTIAL"]
+
+
+def interface_scope(interfaces: list[Interface]) -> dict[str, list[set[str]]]:
+    """Preserve individual members when a segment represents a zone."""
+    members: dict[str, list[set[str]]] = {}
+    for iface in interfaces:
+        if iface.segment_id and not iface.disabled:
+            names = {iface.name}
+            if iface.zone:
+                names.add(iface.zone)
+            members.setdefault(iface.segment_id, []).append(names)
+    return members
+
+
+def interface_coverage(policy: Policy, ingress: str, egress: str,
+                       members: dict[str, list[set[str]]]) -> Coverage:
+    """An interface condition can cover none, some or all members of a segment."""
+    partial = False
+    filters = [(policy.in_interfaces, ingress), (policy.out_interfaces, egress)]
+    # A binding without a segment ID can still name a concrete port/VLAN.
+    if policy.interface:
+        if policy.direction == "in" and not policy.src_segments:
+            filters.append(([policy.interface], ingress))
+        if policy.direction == "out" and not policy.dst_segments:
+            filters.append(([policy.interface], egress))
+    for conditions, segment in filters:
+        if not conditions:
+            continue
+        if conditions == [""]:
+            return "NONE"  # RouterOS explicitly empty list
+        names = members.get(segment)
+        if not names:
+            partial = True
+            continue
+        negate = all(value.startswith("!") for value in conditions)
+        targets = {value[1:] if negate else value for value in conditions}
+        matched = sum(bool(targets.intersection(aliases)) != negate for aliases in names)
+        if not matched:
+            return "NONE"
+        if matched < len(names):
+            partial = True
+    return "PARTIAL" if partial else "FULL"
+
+
+def condition_note(policy: Policy) -> str:
+    for condition in policy.unsupported_matches:
+        if condition.startswith("App-ID"):
+            return condition
+        if "interface" in condition:
+            return "適用インターフェースを特定できません"
+    return ""
 
 
 def policy_chain_key(policy: Policy) -> tuple[str, ...]:

@@ -87,7 +87,10 @@ class YamahaRTXParser(BaseConfigParser):
                 bindings.append((match.group(1), match.group(2), dynamic + tokens[:split], len(dynamic), family))
             elif match := re.match(r"(ip|ipv6) route (\S+) gateway (\S+)(?: (\S+))?", line):
                 default = "::/0" if match.group(1) == "ipv6" else "0.0.0.0/0"
-                routes.append(Route(device=device_id, destination=default if match.group(2) == "default" else match.group(2), next_hop=match.group(3), interface=match.group(4), trace=self.trace(n, raw)))
+                discard = match[3].lower() == "null" and match[4] is None
+                routes.append(Route(device=device_id, destination=default if match[2] == "default" else match[2],
+                    next_hop=None if discard else match[3], interface=match[4],
+                    route_type="blackhole" if discard else "unicast", trace=self.trace(n, raw)))
             elif line.startswith("nat descriptor ") or re.match(r"ip \S+ nat descriptor ", line):
                 continue  # Parsed together with descriptor bindings below.
             elif line.startswith(("ip filter ", "ipv6 filter ", "nat descriptor ")):

@@ -11,6 +11,7 @@ from .base import BaseConfigParser
 from .common import hostname_from, interface_networks, slug
 from .junos_filters import JunosFilters
 from .junos_hier import hierarchical_to_set, is_hierarchical_junos
+from .nat_safety import NAT_SCOPE, scope_junos_nat
 from .registry import ParserRegistry
 
 
@@ -66,6 +67,7 @@ class JunosBaseParser(BaseConfigParser):
         address_sets: dict[str, list[str]] = defaultdict(list)
         interface_vrfs: dict[str, str] = {}
         vlan_data: dict[str, dict[str, str]] = defaultdict(dict); nat_pools: dict[tuple[str, str], dict[str, str]] = defaultdict(dict)
+        nat_lines: list[tuple[int, str]] = []
         nat_data: dict[tuple[str, str, str], dict[str, str | int]] = defaultdict(dict)
         policy_data: dict[tuple[str, str, str], dict] = defaultdict(lambda: {"src": [], "dst": [], "apps": [], "action": "unknown", "line": 0, "raw": "", "partial": False})
         global_policy_data: dict[str, dict] = defaultdict(lambda: {"from": [], "to": [], "src": [], "dst": [], "apps": [], "action": "unknown", "line": 0, "raw": "", "partial": False})
@@ -82,6 +84,8 @@ class JunosBaseParser(BaseConfigParser):
             if match := re.match(r"set groups (\S+) (.+)", line):
                 if match.group(1) not in applied_groups: continue
                 line = "set " + match.group(2)
+            if line.startswith("set security nat "):
+                nat_lines.append((n, line))
             if match := re.fullmatch(r"set interfaces (\S+)(?: unit (\d+))? disable", line):
                 disabled.add(f"{match[1]}.{match[2]}" if match[2] else match[1])
             if self.network_os == "junos" and (" filter " in line or line.startswith("set firewall ")):
@@ -146,7 +150,7 @@ class JunosBaseParser(BaseConfigParser):
             elif match := re.match(r"set routing-instances \S+ routing-options static route (\S+) (?:next-hop|qualified-next-hop) (\S+)", line):
                 instance = line.split()[2]
                 routes.append(Route(device=device_id, destination=match.group(1), next_hop=match.group(2), vrf=instance, trace=self.trace(n, raw)))
-            elif re.fullmatch(r"set security nat (?:source|destination|static) rule-set \S+ (?:from|to) (?:zone|interface) \S+", line):
+            elif NAT_SCOPE.fullmatch(line):
                 continue  # These selectors are processed by scope_junos_nat.
             elif line.startswith(("set security policies ", "set security nat ", "set security zones ")):
                 unsupported.append(ParserWarning(device=device_id, line=self.trace(n, raw).line_start,
@@ -286,8 +290,11 @@ class JunosBaseParser(BaseConfigParser):
                 source_ports=[str(data["source-port"])] if data.get("source-port") else [],
                 destination_ports=[original_port] if original_port else [],
                 trace=self.trace(int(data.get("line", 0)), str(data.get("raw", ""))) if data.get("line") else None))
-        from .nat_safety import scope_junos_nat
-        scope_junos_nat(self.lines, nat_rules, device_id)
+        unresolved = scope_junos_nat(nat_lines, nat_rules, device_id, zones=set(zones), interfaces=set(ifaces))
+        for number, reason in unresolved:
+            trace = self.trace(number, self.lines[number - 1])
+            unsupported.append(ParserWarning(device=device_id, line=trace.line_start,
+                config=trace.raw_config, reason=reason, parser=self.parser_id))
         for nat_rule in nat_rules:
             nat_rule.semantics_version = 1
         return CanonicalConfig(device=device, interfaces=list(ifaces.values()), vlans=vlans, segments=segments,

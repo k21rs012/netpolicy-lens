@@ -36,9 +36,15 @@ class RouteCandidate:
     truncated: bool = False
 
 
+# A distance of 255 prevents installation on these platforms. The metric
+# field also carries protocol costs on other platforms, including PAN-OS.
+_DISTANCE_255_INACTIVE = {"ios", "ios-xe", "nx-os", "alliedware-plus", "vyos"}
+
+
 def active_routes(config: CanonicalConfig, vrf: str | None) -> list[Route]:
     """Expand independent static choices without losing their preferences."""
     entries: list[Route] = []
+    check_distance = config.device.network_os in _DISTANCE_255_INACTIVE
     for route in config.routes:
         if route.vrf != vrf:
             continue
@@ -55,12 +61,12 @@ def active_routes(config: CanonicalConfig, vrf: str | None) -> list[Route]:
         if route.options:
             for option in route.options:
                 distance = option.metric if option.metric is not None else route.metric if route.metric is not None else 1
-                if not option.disabled and distance < 255:
+                if not option.disabled and (not check_distance or distance < 255):
                     entries.append(route.model_copy(update={
                         "next_hop": option.next_hop, "next_hops": [], "interface": option.interface,
                         "metric": distance, "route_type": option.route_type,
                     }))
-        else:
+        elif not check_distance or route.metric is None or route.metric < 255:
             hops = list(dict.fromkeys([*route.next_hops, *([route.next_hop] if route.next_hop else [])]))
             entries.extend(route.model_copy(update={"next_hop": hop, "next_hops": []}) for hop in hops or [None])
 
@@ -145,7 +151,9 @@ def route_candidates(config: CanonicalConfig, destination: Segment,
             if (route.metric if route.metric is not None else default_distance) != metric:
                 continue
             if route.route_type != "unicast":
-                result.append(RouteCandidate(None, f"{route.destination} ({route.route_type})", inherited_hop, "NO_ROUTE"))
+                description = "破棄経路" if route.route_type == "blackhole" else "拒否経路"
+                result.append(RouteCandidate(None, f"{description} {route.destination} ({route.route_type})",
+                                             inherited_hop, "NO_ROUTE"))
                 continue
             hop = route.next_hop
             if hop:

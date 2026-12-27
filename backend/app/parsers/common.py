@@ -49,15 +49,17 @@ def network_value(address: str, mask: str | None = None) -> str:
         return address
 
 
-def key_value_tokens(line: str) -> dict[str, str]:
+def key_value_tokens(line: str, *, flags: tuple[str, ...] = ()) -> dict[str, str]:
     """Parse RouterOS-style key=value tokens with quoted values."""
     values: dict[str, str] = {}
     try:
-        tokens = shlex.split(line.replace("=\"", '=\"'))
+        tokens = shlex.split(line)
     except ValueError:
         tokens = line.split()
     for token in tokens:
-        if "=" in token:
+        if token in flags:
+            values[token] = "yes"
+        elif "=" in token:
             key, value = token.split("=", 1)
             values[key] = value.strip('"')
     return values

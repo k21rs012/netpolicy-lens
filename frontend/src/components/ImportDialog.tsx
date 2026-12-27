@@ -17,6 +17,9 @@ export function ImportDialog({
     sites, setSites, capabilities, result, invalidate, update, add, remove, validPasted,
     chooseFiles, submit, disabled,
   } = useConfigImport(done);
+  const pending = new Set(preview
+    .filter(item => item.needs_confirmation && !overrides[item.source_file])
+    .map(item => item.source_file));
   return (
     <div className="modal-backdrop">
       <div
@@ -154,12 +157,14 @@ export function ImportDialog({
             <div>
               <b>解析プレビュー</b>
               <small>
-                Network OSを確認し、必要に応じてSite名を設定してください。
+                {pending.size
+                  ? "候補が僅差、または検出の確度が低いファイルがあります。対象のNetwork OSを選択してください。"
+                  : "Network OSを確認し、必要に応じてSite名を設定してください。"}
               </small>
             </div>
             {preview.map((item) => (
               <article
-                className={item.needs_confirmation ? "needs-confirmation" : ""}
+                className={pending.has(item.source_file) ? "needs-confirmation" : ""}
                 key={item.source_file}
               >
                 <FileCode2 />
@@ -170,6 +175,9 @@ export function ImportDialog({
                       ? `${item.detected.parser_id} · ${Math.round(item.detected.confidence * 100)}%`
                       : "検出候補なし"}
                   </small>
+                  {pending.has(item.source_file) && item.candidates[1]?.confidence > 0 && (
+                    <small>次の候補 {item.candidates[1].parser_id} · {Math.round(item.candidates[1].confidence * 100)}%</small>
+                  )}
                 </span>
                 <select
                   aria-label={`${item.source_file} のNetwork OS`}
@@ -181,7 +189,7 @@ export function ImportDialog({
                     }))
                   }
                 >
-                  <option value="">自動検出</option>
+                  <option value="">{item.needs_confirmation ? "OSを選択" : "自動検出"}</option>
                   {capabilities.map((cap) => (
                     <option value={cap.parser_id} key={cap.parser_id}>
                       {cap.label}
@@ -200,7 +208,7 @@ export function ImportDialog({
                     }))
                   }
                 />
-                {item.needs_confirmation && !overrides[item.source_file] && (
+                {pending.has(item.source_file) && (
                   <AlertTriangle />
                 )}
               </article>
@@ -233,7 +241,9 @@ export function ImportDialog({
         <div className="modal-actions">
           <span>
             {preview.length
-              ? `${preview.length} configを確認済み`
+              ? pending.size
+                ? `OS未選択 ${pending.size}件`
+                : `${preview.length} configを確認済み`
               : mode === "paste"
                 ? `${validPasted.length} 台を検出`
                 : `${files.length} ファイルを検出`}

@@ -105,7 +105,7 @@ def trace_paths(configs: list[CanonicalConfig], source: str, destination: str,
             if candidate.result:
                 if candidate.truncated:
                     complete = False
-                step = HopResult(device=config.device.id, ingress=sid, egress=sid, result="UNKNOWN", reason=candidate.evidence,
+                step = HopResult(device=config.device.id, ingress=sid, egress=sid, result=candidate.result, reason=candidate.evidence,
                                  route=candidate.evidence, next_hop=candidate.next_hop, nat=dnat.effects,
                                  chains=received.chains if received else [], packet_in=packet,
                                  packet_out=routed_packet, flow=FlowState(original=flow.original, current=routed_packet))

@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from app.analyzer import build_matrix
 from app.matrix_query import build_query_matrix
 from app.parsers import ParserRegistry
 from app.reachability import analyze_reachability
@@ -28,6 +29,8 @@ ROUTES = {
     "X14": ("10.0.2.0/25", "10.0.1.99", None),
     "R08": ("::/0", "2001:db8:1::fe", None),
     "C39": ("10.0.2.0/25", "10.0.1.99", 10),
+    **{code: ("10.0.2.0/25", "10.0.1.99", 10) for code in ("S14", "S24", "S34")},
+    "R07": ("10.0.2.0/25", "10.0.1.99", 255),
     **{code: ("2001:db8:2::/65", "2001:db8:1::fe", None) for code in ("C16", "C26", "C36")},
 }
 
@@ -44,6 +47,14 @@ def test_path_and_matrix(code, case):
         assert ranked[0].parser_id == case["parser"]
     if code in ROUTES:
         assert [(r.destination, r.next_hop, r.metric) for r in config.routes] == [ROUTES[code]]
+    if code in {"D03a", "D04a"}:
+        auto, _ = ParserRegistry.parse(raw, "lab.conf")
+        assert auto == config
+    if code in {"D01m", "J10"}:
+        assert not config.unsupported
+        assert config.nat[0].in_interfaces == (["LAN"] if code == "D01m" else ["WAN"])
+    if code in {"N27", "N34"}:
+        assert config.nat[0].out_interfaces == ["ether2"]
     if code == "F07":
         assert not config.routes
     if code == "M07":
@@ -58,6 +69,15 @@ def test_path_and_matrix(code, case):
         extra = {k: check[k] for k in ("source_port", "source_ip", "destination_ip", "state") if k in check}
         path = analyze_reachability([config], src, dst, source_mode="ingress", **common, **extra)
         assert path["result"] == check["expected"], check
+        if "reason" in check:
+            assert check["reason"] in path["steps"][0]["reason"]
+        if check["expected"] == "NO_ROUTE" and check.get("reason") == "破棄経路":
+            assert path["steps"][0]["result"] == "NO_ROUTE"
+            assert [(r.destination, r.route_type, r.next_hop) for r in config.routes] == [
+                ("10.0.2.0/25", "blackhole", None)]
+        if "summary_allowed" in check:
+            summary, = build_matrix([config], [src], [dst])
+            assert summary.allowed == check["summary_allowed"]
         if code == "D01a" and check["expected"] == "PARTIAL":
             assert list(path["flow"]["current"]["source_addresses"]) == ["10.0.2.1/32"]
         if "translated_src" in check:

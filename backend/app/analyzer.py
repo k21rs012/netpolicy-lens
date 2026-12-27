@@ -1,18 +1,17 @@
 from __future__ import annotations
 
 import ipaddress
-from typing import Literal
 
 from .models import CanonicalConfig, Confidence, MatrixCell, Policy, Segment
 from .networks import segment_networks as parse_segment_networks
-from .policy_utils import DEFINITION_ONLY_NETWORK_OSES, policy_chain_key, policy_order, service_labels
+from .policy_utils import (
+    DEFINITION_ONLY_NETWORK_OSES, Coverage, condition_note, interface_coverage, interface_scope,
+    policy_chain_key, policy_order, service_labels,
+)
 
 
 def _is_any(value: str) -> bool:
     return value.lower() in {"any", "*"}
-
-
-Coverage = Literal["NONE", "FULL", "PARTIAL"]
 
 
 def _network_coverage(policy_values: list[str], segment: Segment) -> Coverage:
@@ -86,22 +85,27 @@ def policy_coverage(policy: Policy, src: Segment, dst: Segment) -> Coverage:
     return "PARTIAL" if "PARTIAL" in (src_coverage, dst_coverage) else "FULL"
 
 
-def effective_policies(policies: list[Policy], src: Segment, dst: Segment, *, ordered: bool = False) -> list[tuple[Policy, Coverage, list[str]]]:
+def effective_policies(policies: list[Policy], src: Segment, dst: Segment, *, ordered: bool = False,
+                       members: dict[str, list[set[str]]] | None = None) -> list[tuple[Policy, Coverage, list[str]]]:
     """Apply first-match semantics per policy chain and exact service label."""
     seen: set[tuple[tuple[str, ...], str]] = set()
     effective: list[tuple[Policy, Coverage, list[str]]] = []
     candidates = policies if ordered else sorted((item for item in policies if item.enabled),
                          key=lambda item: (item.device, policy_chain_key(item), policy_order(item)))
     for policy in candidates:
+        if not policy.entrypoint:
+            continue
         if policy.chain_id and policy.chain_id.startswith("vyos:"):
             hook = "input" if dst.type == "local" else "output" if src.type == "local" else "forward"
             name = policy.chain_id.split(":", 2)[-1]
             if name.startswith("base-") and name != f"base-{hook}":
                 continue
-            if not policy.entrypoint:
-                continue
+        scope = interface_coverage(policy, src.id, dst.id, members or {})
+        if scope == "NONE":
+            continue
         coverage = policy_coverage(policy, src, dst)
         if coverage == "NONE": continue
+        if scope == "PARTIAL": coverage = "PARTIAL"
         if policy.action in {"continue", "return"} or not policy.terminal:
             continue
         chain = policy_chain_key(policy); labels: list[str] = []
@@ -116,6 +120,7 @@ def effective_policies(policies: list[Policy], src: Segment, dst: Segment, *, or
 def build_matrix(configs: list[CanonicalConfig], source_ids: list[str] | None = None,
                  destination_ids: list[str] | None = None) -> list[MatrixCell]:
     segments = [s for cfg in configs for s in cfg.segments]
+    members = interface_scope([iface for cfg in configs for iface in cfg.interfaces])
     policies = [p for cfg in configs for p in cfg.policies
                 if not (p.direction == "unknown" and cfg.device.network_os in DEFINITION_ONLY_NETWORK_OSES)]
     policies = sorted((p for p in policies if p.enabled),
@@ -141,7 +146,7 @@ def build_matrix(configs: list[CanonicalConfig], source_ids: list[str] | None = 
                 continue
             if src.id == dst.id:
                 cells.append(MatrixCell(source=src.id, destination=dst.id, result="SAME_SEGMENT")); continue
-            matching = effective_policies(by_source.get(src.id, []), src, dst, ordered=True)
+            matching = effective_policies(by_source.get(src.id, []), src, dst, ordered=True, members=members)
             if not matching:
                 cells.append(MatrixCell(source=src.id, destination=dst.id, result="UNKNOWN"))
                 continue
@@ -155,9 +160,17 @@ def build_matrix(configs: list[CanonicalConfig], source_ids: list[str] | None = 
                           or policy.unsupported_matches or policy.icmp_type is not None
                           for policy, coverage, _ in matching)
             result = "PARTIAL" if partial or allowed and denied else "ALLOW" if allowed else "DENY" if denied else "UNKNOWN"
+            notes = {}
+            for policy, _, _ in matching:
+                if note := condition_note(policy):
+                    notes[policy.id] = note
+                elif interface_coverage(policy, src.id, dst.id, members) == "PARTIAL":
+                    notes[policy.id] = "適用インターフェースを特定できません"
             traces = [{"device": policy.device, "interface": policy.interface, "policy": policy.name, "sequence": policy.sequence,
                        "action": policy.action, "service": ", ".join(labels), "coverage": coverage,
+                       **({"reason": notes[policy.id]} if policy.id in notes else {}),
                        "trace": policy.trace.model_dump() if policy.trace else None} for policy, coverage, labels in matching]
             cells.append(MatrixCell(source=src.id, destination=dst.id, result=result, allowed=list(dict.fromkeys(allowed)),
+                                    reason="設定上の候補です。" + "。".join(dict.fromkeys(notes.values())) if notes else None,
                                     denied=list(dict.fromkeys(denied)), policy_ids=[policy.id for policy, _, _ in matching], traces=traces))
     return cells

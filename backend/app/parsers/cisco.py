@@ -11,6 +11,15 @@ from .common import hostname_from, interface_networks, mask_to_prefix, slug
 from .registry import ParserRegistry
 
 
+# IOS 15.x configuration syntax also occurs on early IOS-XE. Only
+# prefer XE when platform evidence or a newer release supports it.
+_XE_SIGNAL = re.compile(
+    r"(?mi)^(?:version (?:1[6-9]|[2-9]\d)(?:\.\d+)*\s*$|"
+    r"(?:! )?Cisco IOS[- ]XE Software\b|boot system .*packages\.conf\b|"
+    r"platform (?:qfp |hardware throughput )|license udi pid (?:ISR4|C8[23]00|C9[2356]00))"
+)
+
+
 class CiscoBaseParser(BaseConfigParser):
     capabilities = ParserCapabilities(
         parser_id="cisco_ios", label="Cisco IOS", interfaces=True, vlans=True, routes=True,
@@ -176,9 +185,7 @@ class CiscoIOSParser(CiscoBaseParser):
     @classmethod
     def detect(cls, config: str) -> float:
         score = super().detect(config)
-        # IOS-XE also accepts much of the classic IOS syntax. A modern major
-        # version is a tie-breaker, not a single-signal detector.
-        if re.search(r"(?m)^version (?:1[6-9]|[2-9]\d)(?:\.\d+)*\s*$", config):
+        if _XE_SIGNAL.search(config):
             score -= 0.08
         return max(score, 0.0)
 
@@ -192,8 +199,13 @@ class CiscoIOSXEParser(CiscoBaseParser):
     @classmethod
     def detect(cls, config: str) -> float:
         base = super().detect(config)
-        if re.search(r"(?m)^version (?:1[5-9]|[2-9]\d)(?:\.\d+)*\s*$", config): base += 0.12
-        return min(base, 1.0)
+        if _XE_SIGNAL.search(config):
+            base += 0.12
+        elif re.search(r"(?m)^version 1[0-4](?:\.\d+)*\s*$", config):
+            base -= 0.12
+        elif re.search(r"(?m)^version 15(?:\.\d+)*\s*$", config):
+            base -= 0.03
+        return min(max(base, 0.0), 1.0)
 
 
 @ParserRegistry.register

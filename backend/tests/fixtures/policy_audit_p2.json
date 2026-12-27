@@ -1,0 +1,658 @@
+{
+  "R01": {
+    "title": "Null0経路",
+    "parser": "cisco_iosxe",
+    "config": [
+      "version 17.9",
+      "hostname lab",
+      "ip routing",
+      "interface GigabitEthernet0/0",
+      " ip address 10.0.1.1 255.255.255.0",
+      " ip access-group WEB in",
+      "interface GigabitEthernet0/1",
+      " ip address 10.0.2.1 255.255.255.0",
+      "ip access-list extended WEB",
+      " 10 permit tcp any any eq 443",
+      " 20 deny ip any any",
+      "ip route 10.0.2.0 255.255.255.128 Null0"
+    ],
+    "checks": [
+      {"src": "10.0.1.10", "dst": "10.0.2.10", "protocol": "tcp", "port": 443, "ip_version": 4, "source_ip": "10.0.1.10", "destination_ip": "10.0.2.10", "expected": "NO_ROUTE", "matrix": "PARTIAL", "reason": "破棄経路"},
+      {"src": "10.0.1.10", "dst": "10.0.2.10", "protocol": "tcp", "port": 443, "ip_version": 4, "source_ip": "10.0.1.10", "destination_ip": "10.0.2.200", "expected": "ALLOW", "matrix": "PARTIAL"}
+    ]
+  },
+  "R02": {
+    "title": "Null0経路",
+    "parser": "cisco_ios",
+    "config": [
+      "version 12.4",
+      "hostname lab",
+      "ip routing",
+      "interface GigabitEthernet0/0",
+      " ip address 10.0.1.1 255.255.255.0",
+      " ip access-group WEB in",
+      "interface GigabitEthernet0/1",
+      " ip address 10.0.2.1 255.255.255.0",
+      "ip access-list extended WEB",
+      " 10 permit tcp any any eq 443",
+      " 20 deny ip any any",
+      "ip route 10.0.2.0 255.255.255.128 Null0"
+    ],
+    "checks": [
+      {"src": "10.0.1.10", "dst": "10.0.2.10", "protocol": "tcp", "port": 443, "ip_version": 4, "source_ip": "10.0.1.10", "destination_ip": "10.0.2.10", "expected": "NO_ROUTE", "matrix": "PARTIAL", "reason": "破棄経路"},
+      {"src": "10.0.1.10", "dst": "10.0.2.10", "protocol": "tcp", "port": 443, "ip_version": 4, "source_ip": "10.0.1.10", "destination_ip": "10.0.2.200", "expected": "ALLOW", "matrix": "PARTIAL"}
+    ]
+  },
+  "R04": {
+    "title": "Null0経路",
+    "parser": "arista_eos",
+    "config": [
+      "hostname lab",
+      "service routing protocols model multi-agent",
+      "vlan 10",
+      "vlan 20",
+      "interface Ethernet1",
+      " switchport access vlan 10",
+      "interface Vlan10",
+      " ip address 10.0.1.1/24",
+      " ip access-group WEB in",
+      "interface Vlan20",
+      " ip address 10.0.2.1/24",
+      "ip access-list WEB",
+      " 10 permit tcp any any eq 443",
+      " 20 deny ip any any",
+      "ip route 10.0.2.0/25 Null0"
+    ],
+    "checks": [
+      {"src": "10.0.1.10", "dst": "10.0.2.10", "protocol": "tcp", "port": 443, "ip_version": 4, "source_ip": "10.0.1.10", "destination_ip": "10.0.2.10", "expected": "NO_ROUTE", "matrix": "PARTIAL", "reason": "破棄経路"},
+      {"src": "10.0.1.10", "dst": "10.0.2.10", "protocol": "tcp", "port": 443, "ip_version": 4, "source_ip": "10.0.1.10", "destination_ip": "10.0.2.200", "expected": "ALLOW", "matrix": "PARTIAL"}
+    ]
+  },
+  "R05": {
+    "title": "nullroute経路",
+    "parser": "aruba_aoscx",
+    "config": [
+      "!Version ArubaOS-CX FL.10.13",
+      "hostname lab",
+      "vlan 10",
+      "vlan 20",
+      "interface 1/1/1",
+      " vlan access 10",
+      "interface vlan 10",
+      " ip address 10.0.1.1/24",
+      " apply access-list ip WEB in",
+      "interface vlan 20",
+      " ip address 10.0.2.1/24",
+      "access-list ip WEB",
+      " 10 permit tcp any any eq 443",
+      " 20 deny ip any any",
+      "ip route 10.0.2.0/25 nullroute"
+    ],
+    "checks": [
+      {"src": "10.0.1.10", "dst": "10.0.2.10", "protocol": "tcp", "port": 443, "ip_version": 4, "source_ip": "10.0.1.10", "destination_ip": "10.0.2.10", "expected": "NO_ROUTE", "matrix": "PARTIAL", "reason": "破棄経路"},
+      {"src": "10.0.1.10", "dst": "10.0.2.10", "protocol": "tcp", "port": 443, "ip_version": 4, "source_ip": "10.0.1.10", "destination_ip": "10.0.2.200", "expected": "ALLOW", "matrix": "PARTIAL"}
+    ]
+  },
+  "R06": {
+    "title": "null経路",
+    "parser": "yamaha_rtx",
+    "config": [
+      "hostname lab",
+      "ip lan1 address 10.0.1.1/24",
+      "ip lan2 address 10.0.2.1/24",
+      "ip filter 100 pass * * tcp * 443",
+      "ip filter 200 reject * * * * *",
+      "ip lan1 secure filter in 100 200",
+      "ip route 10.0.2.0/25 gateway null"
+    ],
+    "checks": [
+      {"src": "10.0.1.10", "dst": "10.0.2.10", "protocol": "tcp", "port": 443, "ip_version": 4, "source_ip": "10.0.1.10", "destination_ip": "10.0.2.10", "expected": "NO_ROUTE", "matrix": "PARTIAL", "reason": "破棄経路"},
+      {"src": "10.0.1.10", "dst": "10.0.2.10", "protocol": "tcp", "port": 443, "ip_version": 4, "source_ip": "10.0.1.10", "destination_ip": "10.0.2.200", "expected": "ALLOW", "matrix": "PARTIAL"}
+    ]
+  },
+  "F06": {
+    "title": "blackhole経路",
+    "parser": "fortinet_fortios",
+    "config": [
+      "config system global",
+      " set hostname lab",
+      "end",
+      "config system interface",
+      " edit lan",
+      "  set ip 10.0.1.1 255.255.255.0",
+      " next",
+      " edit wan",
+      "  set ip 10.0.2.1 255.255.255.0",
+      " next",
+      "end",
+      "config firewall policy",
+      " edit 1",
+      "  set srcintf lan",
+      "  set dstintf wan",
+      "  set srcaddr all",
+      "  set dstaddr all",
+      "  set action accept",
+      "  set schedule always",
+      "  set service HTTPS",
+      " next",
+      "end",
+      "config router static",
+      " edit 1",
+      "  set dst 10.0.2.0 255.255.255.128",
+      "  set blackhole enable",
+      " next",
+      "end"
+    ],
+    "checks": [
+      {"src": "10.0.1.10", "dst": "10.0.2.10", "protocol": "tcp", "port": 443, "ip_version": 4, "source_ip": "10.0.1.10", "destination_ip": "10.0.2.10", "expected": "NO_ROUTE", "matrix": "PARTIAL", "reason": "破棄経路"},
+      {"src": "10.0.1.10", "dst": "10.0.2.10", "protocol": "tcp", "port": 443, "ip_version": 4, "source_ip": "10.0.1.10", "destination_ip": "10.0.2.200", "expected": "ALLOW", "matrix": "PARTIAL"}
+    ]
+  },
+  "M13": {
+    "title": "blackhole経路",
+    "parser": "mikrotik_routeros",
+    "config": [
+      "# RouterOS 7.16",
+      "/system identity",
+      "set name=lab",
+      "/ip address",
+      "add interface=ether1 address=10.0.1.1/24",
+      "add interface=ether2 address=10.0.2.1/24",
+      "/ip firewall filter",
+      "add chain=forward action=accept protocol=tcp dst-port=443",
+      "add chain=forward action=drop",
+      "/ip route",
+      "add blackhole dst-address=10.0.2.0/25"
+    ],
+    "checks": [
+      {"src": "10.0.1.10", "dst": "10.0.2.10", "protocol": "tcp", "port": 443, "ip_version": 4, "source_ip": "10.0.1.10", "destination_ip": "10.0.2.10", "expected": "NO_ROUTE", "matrix": "PARTIAL", "reason": "破棄経路"},
+      {"src": "10.0.1.10", "dst": "10.0.2.10", "protocol": "tcp", "port": 443, "ip_version": 4, "source_ip": "10.0.1.10", "destination_ip": "10.0.2.200", "expected": "ALLOW", "matrix": "PARTIAL"}
+    ]
+  },
+  "P16": {
+    "title": "discard経路",
+    "parser": "paloalto_panos",
+    "config": [
+      "set deviceconfig system hostname lab",
+      "set network interface ethernet ethernet1/1 layer3 ip 10.0.1.1/24",
+      "set network interface ethernet ethernet1/2 layer3 ip 10.0.2.1/24",
+      "set zone LAN network layer3 ethernet1/1",
+      "set zone WAN network layer3 ethernet1/2",
+      "set service T443 protocol tcp port 443",
+      "set rulebase security rules WEB from LAN",
+      "set rulebase security rules WEB to WAN",
+      "set rulebase security rules WEB source any",
+      "set rulebase security rules WEB destination any",
+      "set rulebase security rules WEB application any",
+      "set rulebase security rules WEB service T443",
+      "set rulebase security rules WEB action allow",
+      "set network virtual-router default interface [ ethernet1/1 ethernet1/2 ]",
+      "set network virtual-router default routing-table ip static-route BLOCK destination 10.0.2.0/25",
+      "set network virtual-router default routing-table ip static-route BLOCK nexthop discard"
+    ],
+    "checks": [
+      {"src": "10.0.1.10", "dst": "10.0.2.10", "protocol": "tcp", "port": 443, "ip_version": 4, "source_ip": "10.0.1.10", "destination_ip": "10.0.2.10", "expected": "NO_ROUTE", "matrix": "PARTIAL", "reason": "破棄経路"},
+      {"src": "10.0.1.10", "dst": "10.0.2.10", "protocol": "tcp", "port": 443, "ip_version": 4, "source_ip": "10.0.1.10", "destination_ip": "10.0.2.200", "expected": "ALLOW", "matrix": "PARTIAL"}
+    ]
+  },
+  "S14": {
+    "title": "CIDRでdistance付き経路",
+    "parser": "aruba_aoscx",
+    "config": [
+      "!Version ArubaOS-CX FL.10.13",
+      "hostname lab",
+      "vlan 10",
+      "vlan 20",
+      "interface 1/1/1",
+      " vlan access 10",
+      "interface vlan 10",
+      " ip address 10.0.1.1/24",
+      " apply access-list ip WEB in",
+      "interface vlan 20",
+      " ip address 10.0.2.1/24",
+      "access-list ip WEB",
+      " 10 permit tcp any any eq 443",
+      " 20 deny ip any any",
+      "ip route 10.0.2.0/25 10.0.1.99 10"
+    ],
+    "checks": [
+      {"src": "10.0.1.10", "dst": "10.0.2.10", "protocol": "tcp", "port": 443, "ip_version": 4, "source_ip": "10.0.1.10", "destination_ip": "10.0.2.10", "expected": "UNKNOWN", "matrix": "PARTIAL"}
+    ]
+  },
+  "S24": {
+    "title": "CIDRでdistance付き経路",
+    "parser": "arista_eos",
+    "config": [
+      "hostname lab",
+      "service routing protocols model multi-agent",
+      "vlan 10",
+      "vlan 20",
+      "interface Ethernet1",
+      " switchport access vlan 10",
+      "interface Vlan10",
+      " ip address 10.0.1.1/24",
+      " ip access-group WEB in",
+      "interface Vlan20",
+      " ip address 10.0.2.1/24",
+      "ip access-list WEB",
+      " 10 permit tcp any any eq 443",
+      " 20 deny ip any any",
+      "ip route 10.0.2.0/25 10.0.1.99 10"
+    ],
+    "checks": [
+      {"src": "10.0.1.10", "dst": "10.0.2.10", "protocol": "tcp", "port": 443, "ip_version": 4, "source_ip": "10.0.1.10", "destination_ip": "10.0.2.10", "expected": "UNKNOWN", "matrix": "PARTIAL"}
+    ]
+  },
+  "S34": {
+    "title": "CIDRでdistance付き経路",
+    "parser": "alliedware_plus",
+    "config": [
+      "! AlliedWare Plus 5.5",
+      "hostname lab",
+      "switch 1 provision x540L-28",
+      "vlan database",
+      " vlan 10 name USERS",
+      " vlan 20 name SERVER",
+      "access-list hardware WEB",
+      " permit tcp any any eq 443",
+      " deny ip any any",
+      "vlan access-map USERMAP",
+      " match access-group WEB",
+      "interface vlan10",
+      " ip address 10.0.1.1/24",
+      "interface vlan20",
+      " ip address 10.0.2.1/24",
+      "vlan filter USERMAP vlan-list 10 input",
+      "ip route 10.0.2.0/25 10.0.1.99 10"
+    ],
+    "checks": [
+      {"src": "10.0.1.10", "dst": "10.0.2.10", "protocol": "tcp", "port": 443, "ip_version": 4, "source_ip": "10.0.1.10", "destination_ip": "10.0.2.10", "expected": "UNKNOWN", "matrix": "PARTIAL"}
+    ]
+  },
+  "R07": {
+    "title": "distance 255",
+    "parser": "cisco_iosxe",
+    "config": [
+      "version 17.9",
+      "hostname lab",
+      "ip routing",
+      "interface GigabitEthernet0/0",
+      " ip address 10.0.1.1 255.255.255.0",
+      " ip access-group WEB in",
+      "interface GigabitEthernet0/1",
+      " ip address 10.0.2.1 255.255.255.0",
+      "ip access-list extended WEB",
+      " 10 permit tcp any any eq 443",
+      " 20 deny ip any any",
+      "ip route 10.0.2.0 255.255.255.128 10.0.1.99 255"
+    ],
+    "checks": [
+      {"src": "10.0.1.10", "dst": "10.0.2.10", "protocol": "tcp", "port": 443, "ip_version": 4, "source_ip": "10.0.1.10", "destination_ip": "10.0.2.10", "expected": "ALLOW"}
+    ]
+  },
+  "N27": {
+    "title": "後で定義されるリストでNAT",
+    "parser": "mikrotik_routeros",
+    "config": [
+      "# RouterOS 7.16",
+      "/system identity",
+      "set name=lab",
+      "/ip address",
+      "add interface=ether1 address=10.0.1.1/24",
+      "add interface=ether2 address=10.0.2.1/24",
+      "/ip firewall filter",
+      "add chain=forward action=accept protocol=tcp dst-port=443",
+      "add chain=forward action=drop",
+      "/ip firewall nat",
+      "add chain=srcnat action=masquerade out-interface-list=OUT",
+      "/interface list",
+      "add name=OUT",
+      "/interface list member",
+      "add list=OUT interface=ether2"
+    ],
+    "checks": [
+      {"src": "10.0.1.10", "dst": "10.0.2.10", "protocol": "tcp", "port": 443, "ip_version": 4, "source_ip": "10.0.1.10", "destination_ip": "10.0.2.10", "expected": "PARTIAL", "translated_src": "10.0.2.1/32"}
+    ]
+  },
+  "N34": {
+    "title": "先に定義されるリストでNAT",
+    "parser": "mikrotik_routeros",
+    "config": [
+      "/interface list",
+      "add name=OUT",
+      "/interface list member",
+      "add list=OUT interface=ether2",
+      "# RouterOS 7.16",
+      "/system identity",
+      "set name=lab",
+      "/ip address",
+      "add interface=ether1 address=10.0.1.1/24",
+      "add interface=ether2 address=10.0.2.1/24",
+      "/ip firewall filter",
+      "add chain=forward action=accept protocol=tcp dst-port=443",
+      "add chain=forward action=drop",
+      "/ip firewall nat",
+      "add chain=srcnat action=masquerade out-interface-list=OUT"
+    ],
+    "checks": [
+      {"src": "10.0.1.10", "dst": "10.0.2.10", "protocol": "tcp", "port": 443, "ip_version": 4, "source_ip": "10.0.1.10", "destination_ip": "10.0.2.10", "expected": "PARTIAL", "translated_src": "10.0.2.1/32"}
+    ]
+  },
+  "J06": {
+    "title": "any-ipv4",
+    "parser": "juniper_srx",
+    "config": [
+      "set system host-name lab",
+      "set interfaces ge-0/0/0 unit 0 family inet address 10.0.1.1/24",
+      "set interfaces ge-0/0/1 unit 0 family inet address 10.0.2.1/24",
+      "set security zones security-zone LAN interfaces ge-0/0/0.0",
+      "set security zones security-zone WAN interfaces ge-0/0/1.0",
+      "set security policies from-zone LAN to-zone WAN policy WEB match source-address any-ipv4",
+      "set security policies from-zone LAN to-zone WAN policy WEB match destination-address any",
+      "set security policies from-zone LAN to-zone WAN policy WEB match application junos-https",
+      "set security policies from-zone LAN to-zone WAN policy WEB then permit"
+    ],
+    "checks": [
+      {"src": "10.0.1.10", "dst": "10.0.2.10", "protocol": "tcp", "port": 443, "ip_version": 4, "expected": "ALLOW"},
+      {"src": "10.0.1.10", "dst": "10.0.2.10", "protocol": "tcp", "port": 22, "ip_version": 4, "expected": "DENY"}
+    ]
+  },
+  "I10": {
+    "title": "any-ipv6",
+    "parser": "juniper_srx",
+    "config": [
+      "set system host-name lab",
+      "set interfaces ge-0/0/0 unit 0 family inet6 address 2001:db8:1::1/64",
+      "set interfaces ge-0/0/1 unit 0 family inet6 address 2001:db8:2::1/64",
+      "set security zones security-zone LAN interfaces ge-0/0/0.0",
+      "set security zones security-zone WAN interfaces ge-0/0/1.0",
+      "set security policies from-zone LAN to-zone WAN policy WEB match source-address any-ipv6",
+      "set security policies from-zone LAN to-zone WAN policy WEB match destination-address any",
+      "set security policies from-zone LAN to-zone WAN policy WEB match application junos-https",
+      "set security policies from-zone LAN to-zone WAN policy WEB then permit"
+    ],
+    "checks": [
+      {"src": "2001:db8:1::10", "dst": "2001:db8:2::10", "protocol": "tcp", "port": 443, "ip_version": 6, "expected": "ALLOW"},
+      {"src": "2001:db8:1::10", "dst": "2001:db8:2::10", "protocol": "tcp", "port": 22, "ip_version": 6, "expected": "DENY"}
+    ]
+  },
+  "I11": {
+    "title": "IPv6にany-ipv4条件",
+    "parser": "juniper_srx",
+    "config": [
+      "set system host-name lab",
+      "set interfaces ge-0/0/0 unit 0 family inet6 address 2001:db8:1::1/64",
+      "set interfaces ge-0/0/1 unit 0 family inet6 address 2001:db8:2::1/64",
+      "set security zones security-zone LAN interfaces ge-0/0/0.0",
+      "set security zones security-zone WAN interfaces ge-0/0/1.0",
+      "set security policies from-zone LAN to-zone WAN policy WEB match source-address any-ipv4",
+      "set security policies from-zone LAN to-zone WAN policy WEB match destination-address any",
+      "set security policies from-zone LAN to-zone WAN policy WEB match application junos-https",
+      "set security policies from-zone LAN to-zone WAN policy WEB then permit"
+    ],
+    "checks": [
+      {"src": "2001:db8:1::10", "dst": "2001:db8:2::10", "protocol": "tcp", "port": 443, "ip_version": 6, "expected": "DENY"}
+    ]
+  },
+  "M08": {
+    "title": "逆方向・in-interface",
+    "parser": "mikrotik_routeros",
+    "config": [
+      "# RouterOS 7.16",
+      "/system identity",
+      "set name=lab",
+      "/ip address",
+      "add interface=ether1 address=10.0.1.1/24",
+      "add interface=ether2 address=10.0.2.1/24",
+      "/ip firewall filter",
+      "add chain=forward action=accept protocol=tcp in-interface=ether1 dst-port=443",
+      "add chain=forward action=drop"
+    ],
+    "checks": [
+      {"src": "10.0.2.10", "dst": "10.0.1.10", "protocol": "tcp", "port": 443, "ip_version": 4, "expected": "DENY", "summary_allowed": []}
+    ]
+  },
+  "V04": {
+    "title": "逆方向・inbound-interface",
+    "parser": "vyos",
+    "config": [
+      "set system host-name lab",
+      "set interfaces ethernet eth0 address 10.0.1.1/24",
+      "set interfaces ethernet eth1 address 10.0.2.1/24",
+      "set firewall ipv4 forward filter default-action drop",
+      "set firewall ipv4 forward filter rule 10 action accept",
+      "set firewall ipv4 forward filter rule 10 protocol tcp",
+      "set firewall ipv4 forward filter rule 10 destination port 443",
+      "set firewall ipv4 forward filter rule 10 inbound-interface name eth0"
+    ],
+    "checks": [
+      {"src": "10.0.2.10", "dst": "10.0.1.10", "protocol": "tcp", "port": 443, "ip_version": 4, "expected": "DENY", "summary_allowed": []}
+    ]
+  },
+  "X13": {
+    "title": "出口ACLの適用範囲",
+    "parser": "extreme_voss",
+    "config": [
+      "snmp-server name lab",
+      "vlan create 10 name USERS type port",
+      "vlan create 20 name SERVER type port",
+      "interface Vlan 10",
+      " ip address 10.0.1.1/24",
+      "interface Vlan 20",
+      " ip address 10.0.2.1/24",
+      "filter acl 1 type outVlan",
+      "filter acl vlan 20 1",
+      "filter acl ace 1 10",
+      "filter acl ace ip 1 10 src-ip 10.0.1.0/24 protocol tcp dst-port 443",
+      "filter acl ace action 1 10 permit",
+      "filter acl ace 1 20",
+      "filter acl ace ip 1 20 src-ip 10.0.1.0/24 protocol tcp dst-port 22",
+      "filter acl ace action 1 20 drop",
+      "vlan create 30 name DEV type port",
+      "interface Vlan 30",
+      " ip address 10.0.3.1/24"
+    ],
+    "checks": [
+      {"src": "10.0.1.10", "dst": "10.0.2.10", "protocol": "tcp", "port": 22, "ip_version": 4, "expected": "UNKNOWN", "summary_allowed": []},
+      {"src": "10.0.1.10", "dst": "10.0.3.10", "protocol": "tcp", "port": 22, "ip_version": 4, "expected": "UNKNOWN", "summary_allowed": []}
+    ]
+  },
+  "D03a": {
+    "title": "version 15.2・最小構成（自動）",
+    "parser": "cisco_ios",
+    "config": [
+      "version 15.2",
+      "hostname lab",
+      "ip routing",
+      "interface GigabitEthernet0/0",
+      " ip address 10.0.1.1 255.255.255.0",
+      " ip access-group WEB in",
+      "interface GigabitEthernet0/1",
+      " ip address 10.0.2.1 255.255.255.0",
+      "ip access-list extended WEB",
+      " 10 permit tcp any any eq 443",
+      " 20 deny ip any any"
+    ],
+    "checks": [
+      {"src": "10.0.1.10", "dst": "10.0.2.10", "protocol": "tcp", "port": 443, "ip_version": 4, "expected": "ALLOW"},
+      {"src": "10.0.1.10", "dst": "10.0.2.10", "protocol": "tcp", "port": 22, "ip_version": 4, "expected": "DENY"}
+    ]
+  },
+  "D04a": {
+    "title": "EOS・SVI中心（自動）",
+    "parser": "arista_eos",
+    "config": [
+      "hostname lab",
+      "service routing protocols model multi-agent",
+      "vlan 10",
+      "vlan 20",
+      "interface Vlan10",
+      " ip address 10.0.1.1/24",
+      " ip access-group WEB in",
+      "interface Vlan20",
+      " ip address 10.0.2.1/24",
+      "ip access-list extended WEB",
+      " 10 permit tcp any any eq 443",
+      " 20 deny ip any any"
+    ],
+    "checks": [
+      {"src": "10.0.1.10", "dst": "10.0.2.10", "protocol": "tcp", "port": 443, "ip_version": 4, "expected": "ALLOW"},
+      {"src": "10.0.1.10", "dst": "10.0.2.10", "protocol": "tcp", "port": 22, "ip_version": 4, "expected": "DENY"}
+    ]
+  },
+  "P08": {
+    "title": "App-ID制約",
+    "parser": "paloalto_panos",
+    "config": [
+      "set deviceconfig system hostname lab",
+      "set network interface ethernet ethernet1/1 layer3 ip 10.0.1.1/24",
+      "set network interface ethernet ethernet1/2 layer3 ip 10.0.2.1/24",
+      "set zone LAN network layer3 ethernet1/1",
+      "set zone WAN network layer3 ethernet1/2",
+      "set service T443 protocol tcp port 443",
+      "set rulebase security rules WEB from LAN",
+      "set rulebase security rules WEB to WAN",
+      "set rulebase security rules WEB source any",
+      "set rulebase security rules WEB destination any",
+      "set rulebase security rules WEB application ssl",
+      "set rulebase security rules WEB service T443",
+      "set rulebase security rules WEB action allow"
+    ],
+    "checks": [
+      {"src": "10.0.1.10", "dst": "10.0.2.10", "protocol": "tcp", "port": 443, "ip_version": 4, "expected": "PARTIAL", "reason": "App-ID"}
+    ]
+  },
+  "M06": {
+    "title": "送信元ポート",
+    "parser": "mikrotik_routeros",
+    "config": [
+      "# RouterOS 7.16",
+      "/system identity",
+      "set name=lab",
+      "/ip address",
+      "add interface=ether1 address=10.0.1.1/24",
+      "add interface=ether2 address=10.0.2.1/24",
+      "/ip firewall filter",
+      "add chain=forward action=accept protocol=tcp src-port=1234 dst-port=443",
+      "add chain=forward action=drop"
+    ],
+    "checks": [
+      {"src": "10.0.1.10", "dst": "10.0.2.10", "protocol": "tcp", "port": 443, "ip_version": 4, "source_port": 1235, "expected": "DENY", "matrix": "PARTIAL"},
+      {"src": "10.0.1.10", "dst": "10.0.2.10", "protocol": "tcp", "port": 443, "ip_version": 4, "source_port": 1234, "expected": "ALLOW", "matrix": "PARTIAL"}
+    ]
+  },
+  "I08": {
+    "title": "IPv6単独・VLAN",
+    "parser": "extreme_exos",
+    "config": [
+      "configure snmp sysName lab",
+      "create vlan USERS tag 10",
+      "configure vlan USERS ipaddress 2001:db8:1::1/64",
+      "create vlan SERVER tag 20",
+      "configure vlan SERVER ipaddress 2001:db8:2::1/64",
+      "create access-list STOP \"deny tcp source-address 10.0.1.0/24 destination-address 10.0.2.0/24 destination-port 22\"",
+      "configure access-list STOP vlan USERS ingress"
+    ],
+    "checks": [
+      {"src": "2001:db8:1::10", "dst": "2001:db8:2::10", "protocol": "tcp", "port": 443, "ip_version": 6, "expected": "UNKNOWN"},
+      {"src": "2001:db8:1::10", "dst": "2001:db8:2::10", "protocol": "tcp", "port": 22, "ip_version": 6, "expected": "UNKNOWN"}
+    ]
+  },
+  "I09": {
+    "title": "IPv6単独・VLAN",
+    "parser": "extreme_voss",
+    "config": [
+      "snmp-server name lab",
+      "vlan create 10 name USERS type port",
+      "vlan create 20 name SERVER type port",
+      "interface Vlan 10",
+      " ipv6 address 2001:db8:1::1/64",
+      "interface Vlan 20",
+      " ipv6 address 2001:db8:2::1/64",
+      "filter acl 1 type inVlan",
+      "filter acl vlan 10 1",
+      "filter acl ace 1 10",
+      "filter acl ace ip 1 10 src-ip 10.0.1.0/24 dst-ip 10.0.2.0/24 protocol tcp dst-port 443",
+      "filter acl ace action 1 10 permit",
+      "filter acl ace 1 20",
+      "filter acl ace ip 1 20 src-ip 10.0.1.0/24 dst-ip 10.0.2.0/24 protocol tcp dst-port 22",
+      "filter acl ace action 1 20 drop"
+    ],
+    "checks": [
+      {"src": "2001:db8:1::10", "dst": "2001:db8:2::10", "protocol": "tcp", "port": 443, "ip_version": 6, "expected": "UNKNOWN"},
+      {"src": "2001:db8:1::10", "dst": "2001:db8:2::10", "protocol": "tcp", "port": 22, "ip_version": 6, "expected": "UNKNOWN"}
+    ]
+  },
+  "X16": {
+    "title": "停止中のACE",
+    "parser": "extreme_voss",
+    "config": [
+      "snmp-server name lab",
+      "vlan create 10 name USERS type port",
+      "vlan create 20 name SERVER type port",
+      "interface Vlan 10",
+      " ip address 10.0.1.1/24",
+      "interface Vlan 20",
+      " ip address 10.0.2.1/24",
+      "filter acl 1 type inVlan",
+      "filter acl vlan 10 1",
+      "filter acl ace 1 10",
+      "filter acl ace ip 1 10 src-ip 10.0.1.0/24 dst-ip 10.0.2.0/24 protocol tcp dst-port 443",
+      "filter acl ace action 1 10 permit",
+      "filter acl ace 1 10 disable",
+      "filter acl ace 1 20",
+      "filter acl ace ip 1 20 src-ip 10.0.1.0/24 dst-ip 10.0.2.0/24 protocol tcp dst-port 22",
+      "filter acl ace action 1 20 drop"
+    ],
+    "checks": [
+      {"src": "10.0.1.10", "dst": "10.0.2.10", "protocol": "tcp", "port": 443, "ip_version": 4, "expected": "UNKNOWN", "summary_allowed": []}
+    ]
+  },
+  "D01m": {
+    "title": "SRX＋静的経路＋interface NAT（OS指定）",
+    "parser": "juniper_srx",
+    "config": [
+      "set system host-name lab",
+      "set interfaces ge-0/0/0 unit 0 family inet address 10.0.1.1/24",
+      "set interfaces ge-0/0/1 unit 0 family inet address 10.0.2.1/24",
+      "set security zones security-zone LAN interfaces ge-0/0/0.0",
+      "set security zones security-zone WAN interfaces ge-0/0/1.0",
+      "set security policies from-zone LAN to-zone WAN policy WEB match source-address any",
+      "set security policies from-zone LAN to-zone WAN policy WEB match destination-address any",
+      "set security policies from-zone LAN to-zone WAN policy WEB match application junos-https",
+      "set security policies from-zone LAN to-zone WAN policy WEB then permit",
+      "set routing-options static route 0.0.0.0/0 next-hop 10.0.2.254",
+      "set security nat source rule-set OUT from zone LAN",
+      "set security nat source rule-set OUT to zone WAN",
+      "set security nat source rule-set OUT rule ONE match source-address 10.0.1.0/24",
+      "set security nat source rule-set OUT rule ONE then source-nat interface"
+    ],
+    "checks": [
+      {"src": "10.0.1.10", "dst": "10.0.2.10", "protocol": "tcp", "port": 443, "ip_version": 4, "source_ip": "10.0.1.10", "destination_ip": "10.0.2.10", "expected": "PARTIAL", "translated_src": "10.0.2.1/32"},
+      {"src": "10.0.1.10", "dst": "10.0.2.10", "protocol": "tcp", "port": 22, "ip_version": 4, "expected": "DENY"}
+    ]
+  },
+  "J10": {
+    "title": "逆向きゾーンのNAT",
+    "parser": "juniper_srx",
+    "config": [
+      "set system host-name lab",
+      "set interfaces ge-0/0/0 unit 0 family inet address 10.0.1.1/24",
+      "set interfaces ge-0/0/1 unit 0 family inet address 10.0.2.1/24",
+      "set security zones security-zone LAN interfaces ge-0/0/0.0",
+      "set security zones security-zone WAN interfaces ge-0/0/1.0",
+      "set security policies from-zone LAN to-zone WAN policy WEB match source-address any",
+      "set security policies from-zone LAN to-zone WAN policy WEB match destination-address any",
+      "set security policies from-zone LAN to-zone WAN policy WEB match application junos-https",
+      "set security policies from-zone LAN to-zone WAN policy WEB then permit",
+      "set routing-options static route 0.0.0.0/0 next-hop 10.0.2.254",
+      "set security nat source rule-set OUT from zone WAN",
+      "set security nat source rule-set OUT to zone LAN",
+      "set security nat source rule-set OUT rule ONE match source-address 10.0.1.0/24",
+      "set security nat source rule-set OUT rule ONE then source-nat interface"
+    ],
+    "checks": [
+      {"src": "10.0.1.10", "dst": "10.0.2.10", "protocol": "tcp", "port": 443, "ip_version": 4, "source_ip": "10.0.1.10", "destination_ip": "10.0.2.10", "expected": "ALLOW", "translated_src": "10.0.1.10/32"}
+    ]
+  }
+}

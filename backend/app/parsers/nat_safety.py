@@ -7,7 +7,14 @@ from collections import defaultdict
 from ..models import NATRule
 
 
-def scope_junos_nat(lines: list[str], rules: list[NATRule], device: str) -> None:
+NAT_SCOPE = re.compile(
+    r"set security nat (source|destination|static) rule-set (\S+) (from|to) (zone|interface) (\S+)"
+)
+
+
+def scope_junos_nat(lines: list[tuple[int, str]], rules: list[NATRule], device: str, *,
+                    zones: set[str], interfaces: set[str]) -> list[tuple[int, str]]:
+    unresolved = []
     contexts = defaultdict(lambda: {"from": [], "to": []})
     unknown = defaultdict(list)
     rule_unknown = defaultdict(list)
@@ -15,10 +22,13 @@ def scope_junos_nat(lines: list[str], rules: list[NATRule], device: str) -> None
     pools = defaultdict(list)
     fields = defaultdict(list)
     translations = {}
-    for raw in lines:
-        line = raw.strip()
-        if m := re.fullmatch(r"set security nat (source|destination|static) rule-set (\S+) (from|to) (zone|interface) (\S+)", line):
-            contexts[(m[1], m[2])][m[3]].append(m[5])
+    for number, line in lines:
+        if m := NAT_SCOPE.fullmatch(line):
+            kind, name, direction, selector, target = m.groups()
+            known_targets = zones if selector == "zone" else interfaces
+            contexts[(kind, name)][direction].append(target)
+            if target != "any" and target not in known_targets:
+                unresolved.append((number, f"NATの{selector} {target} を解決できません"))
         elif m := re.match(r"set security nat (source|destination|static) rule-set (\S+) rule (\S+) (.+)", line):
             key = m[1], f"{m[2]}/{m[3]}"
             rest = m[4]
@@ -73,3 +83,4 @@ def scope_junos_nat(lines: list[str], rules: list[NATRule], device: str) -> None
         same_stage_sets = set_names[kind]
         if len(same_stage_sets) > 1:
             rule.unsupported_matches.append("multiple NAT rule-set precedence")
+    return unresolved

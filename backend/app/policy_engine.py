@@ -5,7 +5,10 @@ from .networks import versions
 from .analyzer import policy_coverage
 from .destination_ranges import refine_boundaries
 from .models import CanonicalConfig, Confidence, Policy, Segment
-from .policy_utils import DEFINITION_ONLY_NETWORK_OSES, service_coverage, policy_chain_key, policy_order
+from .policy_utils import (
+    DEFINITION_ONLY_NETWORK_OSES, condition_note, interface_coverage, interface_scope,
+    policy_chain_key, policy_order, service_coverage,
+)
 from .reachability_models import ChainVerdict, HopResult, Packet
 
 
@@ -91,14 +94,6 @@ def chain_default(config: CanonicalConfig, rules: list[Policy]) -> str:
     return "UNKNOWN"
 
 
-def interface_matches(conditions: list[str], names: set[str]) -> bool:
-    if not conditions:
-        return True
-    if all(value.startswith("!") for value in conditions):
-        return not any(value[1:] in names for value in conditions)
-    return bool(names.intersection(conditions))
-
-
 def evaluate_chain(
     config: CanonicalConfig,
     rules: list[Policy],
@@ -119,16 +114,12 @@ def evaluate_chain(
     if key in visited:
         return ChainVerdict(result="UNKNOWN", reason="Policy chain loop")
     visited.add(key)
-    ingress_interfaces = {value for interface in config.interfaces if interface.segment_id == ingress.id
-                          for value in (interface.name, interface.zone) if value}
-    egress_interfaces = {value for interface in config.interfaces if interface.segment_id == egress.id
-                         for value in (interface.name, interface.zone) if value}
+    members = interface_scope(config.interfaces)
     for policy in rules:
         # Interface match conditions select a rule, not the chain itself. Keep
         # the chain's default action even when none of its rules match.
-        if not interface_matches(policy.in_interfaces, ingress_interfaces):
-            continue
-        if not interface_matches(policy.out_interfaces, egress_interfaces):
+        scope = interface_coverage(policy, ingress.id, egress.id, members)
+        if scope == "NONE":
             continue
         if policy.states and not ({state.lower(), "any"} & {value.lower() for value in policy.states}):
             continue
@@ -148,7 +139,11 @@ def evaluate_chain(
         if packet is not None and coverage == "PARTIAL":
             refine_boundaries(original_destination, packet.destination_addresses, resolved.dst)
         suffix = "（Segmentの一部に一致）" if coverage == "PARTIAL" else ""
-        if (coverage == "PARTIAL" or policy.confidence != Confidence.EXACT
+        if scope == "PARTIAL":
+            suffix += "（適用インターフェースを特定できません）"
+        if note := condition_note(policy):
+            suffix += f"（{note}）"
+        if (coverage == "PARTIAL" or scope == "PARTIAL" or policy.confidence != Confidence.EXACT
                 or policy.unsupported_matches or service == "PARTIAL"):
             result = "PARTIAL"
         elif policy.action == "permit":

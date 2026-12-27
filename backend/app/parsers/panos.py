@@ -88,7 +88,7 @@ class PANOSParser(BaseConfigParser):
         partial_policies: set[str] = set()
         nat_data: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
         nat_lines: dict[str, list[tuple[int, str]]] = defaultdict(list)
-        route_data: dict[tuple[str, str], Route] = {}
+        route_data: dict[tuple[str, str, str], Route] = {}
         interface_vrfs: dict[str, str] = {}
         warnings: list[ParserWarning] = []
         unsupported: list[ParserWarning] = []
@@ -143,24 +143,42 @@ class PANOSParser(BaseConfigParser):
                     reason="unsupported security policy field", parser=self.parser_id))
             elif match := re.match(r"set rulebase nat rules (\S+) (from|to|source|destination|service|source-translation|destination-translation) (.+)", line):
                 nat_data[match.group(1)][match.group(2)] = _tokens(match.group(3)); nat_lines[match.group(1)].append((number, raw))
-            elif match := re.match(r"set network virtual-router (\S+) routing-table (?:ip|ipv6) static-route (\S+) destination (\S+)", line):
-                key = (match.group(1), match.group(2)); route = route_data.setdefault(key,
-                    Route(device=device_id, destination=match.group(3), vrf=match.group(1), trace=self.trace(number, raw)))
-                route.destination = match.group(3)
-            elif match := re.match(r"set network virtual-router (\S+) routing-table (?:ip|ipv6) static-route (\S+) (?:nexthop ip-address|interface) (\S+)", line):
-                key = (match.group(1), match.group(2)); route = route_data.setdefault(key,
-                    Route(device=device_id, destination="0.0.0.0/0", vrf=match.group(1), trace=self.trace(number, raw)))
-                if "nexthop" in line: route.next_hop = match.group(3)
-                else: route.interface = match.group(3)
-            elif match := re.match(r"set network virtual-router (\S+) routing-table (?:ip|ipv6) static-route (\S+) metric (\d+)", line):
-                key = (match.group(1), match.group(2)); route = route_data.setdefault(key,
-                    Route(device=device_id, destination="0.0.0.0/0", vrf=match.group(1), trace=self.trace(number, raw)))
-                route.metric = int(match.group(3))
+            elif match := re.fullmatch(
+                r"set network virtual-router (\S+) routing-table (ip|ipv6) static-route (\S+) "
+                r"(destination|nexthop ip-address|nexthop ipv6-address|interface|metric|nexthop discard)(?: (\S+))?", line
+            ):
+                vrf, family, name, field, value = match.groups()
+                if (field == "nexthop discard" and value is not None) or (
+                    field != "nexthop discard" and not value
+                ) or (field == "metric" and not re.fullmatch(r"[0-9]{1,10}", value)):
+                    unsupported.append(ParserWarning(device=device_id, line=number, config=line,
+                        reason="unsupported static route field", parser=self.parser_id))
+                    continue
+                route = route_data.setdefault((vrf, family, name),
+                    Route(device=device_id, destination="", vrf=vrf, trace=self.trace(number, raw)))
+                if field == "destination":
+                    route.destination = value
+                elif field == "nexthop discard":
+                    route.route_type = "blackhole"
+                    route.next_hop = None
+                elif field == "interface":
+                    route.interface = value
+                elif field == "metric":
+                    route.metric = int(value)
+                else:
+                    route.route_type = "unicast"
+                    route.next_hop = value
             elif line.startswith("set ") and not line.startswith("set deviceconfig system hostname "):
                 unsupported.append(ParserWarning(device=device_id, line=number, config=line,
                     reason="unsupported statement", parser=self.parser_id))
 
-        routes = list(route_data.values())
+        routes = []
+        for route in route_data.values():
+            if route.destination:
+                routes.append(route)
+            else:
+                unsupported.append(ParserWarning(device=device_id, line=route.trace.line_start,
+                    config=route.trace.raw_config, reason="静的経路の宛先が未指定です", parser=self.parser_id))
         for name, vrf in interface_vrfs.items():
             if name in interfaces: interfaces[name].vrf = vrf
         zones: list[Zone] = []
@@ -232,7 +250,12 @@ class PANOSParser(BaseConfigParser):
             for attr in ("from", "to"):
                 if "any" in data.get(attr, []):
                     data[attr] = []
-            terms = policy_services(data.get("service", []), data.get("application", []))
+            apps = data.get("application", [])
+            terms = policy_services(data.get("service", []), apps)
+            # Even application-default only narrows the ports. A matching
+            # transport tuple cannot establish the App-ID of the session.
+            app_match = bool(apps) and "any" not in apps
+            pending = [f"App-ID「{', '.join(apps)}」の判別には実通信が必要です"] if app_match else []
             action = (data.get("action") or ["deny"])[0]
             canonical_action = "permit" if action in ("allow", "permit") else "deny" if action in ("deny", "drop", "reset-client", "reset-server", "reset-both") else "unknown"
             lines = policy_lines[key]; line_no = lines[0][0]; line_end = lines[-1][0]
@@ -243,7 +266,8 @@ class PANOSParser(BaseConfigParser):
                 dst_segments=[segment_by_name[x] for x in data.get("to", []) if x in segment_by_name],
                 **service_fields(terms), action=canonical_action, direction="zone",
                 chain_id="panos:security",
-                confidence=Confidence.PARTIAL if key in partial_policies else Confidence.EXACT,
+                unsupported_matches=pending,
+                confidence=Confidence.PARTIAL if pending or key in partial_policies else Confidence.EXACT,
                 from_zone=", ".join(data.get("from", [])) or None, to_zone=", ".join(data.get("to", [])) or None,
                 trace=self.trace(line_no, raw, line_end)))
             unresolved = unknown_addresses([*data.get("source", []), *data.get("destination", [])])

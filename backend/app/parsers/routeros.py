@@ -131,7 +131,8 @@ class MikroTikRouterOSParser(BaseConfigParser):
                     continue
                 line = parts[1]
             if not line.startswith(("add ", "set ")): continue
-            values = key_value_tokens(line)
+            route_section = section in {"/ip route", "/ipv6 route"}
+            values = key_value_tokens(line, flags=("blackhole",) if route_section else ())
             disabled = values.get("disabled", "no").lower() in {"yes", "true"}
             family = 6 if section.startswith("/ipv6 ") else 4
             if section == "/interface vlan" and line.startswith("add "):
@@ -147,10 +148,14 @@ class MikroTikRouterOSParser(BaseConfigParser):
                     if family == 6 and "/" not in address:
                         address += "/64"
                     interface.addresses.append(address)
-            elif section in {"/ip route", "/ipv6 route"} and line.startswith("add "):
-                if values.get("disabled", "no").lower() in {"yes", "true"}: continue
+            elif route_section and line.startswith("add "):
+                if disabled:
+                    continue
+                discard = values.get("type") == "blackhole" or values.get("blackhole") in {"yes", "true"}
                 routes.append(Route(device=device.id, destination=values.get("dst-address", "::/0" if family == 6 else "0.0.0.0/0"),
-                    next_hop=values.get("gateway"), vrf=None if values.get("routing-table", "main") == "main" else values.get("routing-table"),
+                    route_type="blackhole" if discard else "unicast",
+                    next_hop=None if discard else values.get("gateway"),
+                    vrf=None if values.get("routing-table", "main") == "main" else values.get("routing-table"),
                     metric=int(values["distance"]) if values.get("distance", "").isdigit() else None,
                     trace=self.trace(number, raw)))
             elif section == "/ip vrf" and line.startswith("add "):

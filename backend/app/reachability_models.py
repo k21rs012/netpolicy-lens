@@ -111,7 +111,7 @@ class HopResult(BaseModel):
     device: str
     ingress: str
     egress: str
-    result: Literal["ALLOW", "DENY", "PARTIAL", "UNKNOWN"]
+    result: Literal["ALLOW", "DENY", "PARTIAL", "UNKNOWN", "NO_ROUTE"]
     reason: str
     policy: str | None = None
     trace: Trace | None = None

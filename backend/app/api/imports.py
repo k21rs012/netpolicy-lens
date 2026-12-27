@@ -28,8 +28,11 @@ def preview_configs(files: list[UploadFile] = File(...)):
         ranked = ParserRegistry.detect(raw)
         candidates = [{"parser_id": item.parser_id, "confidence": round(item.confidence, 2)}
                       for item in ranked[:3]]
+        # Use the same rounded percentages as the preview, including ties.
+        scores = [round(item.confidence * 100) for item in ranked[:2]]
+        close = len(scores) == 2 and scores[0] - scores[1] <= 5
         items.append({"source_file": filename, "detected": candidates[0] if candidates else None,
-                      "candidates": candidates, "needs_confirmation": not candidates or candidates[0]["confidence"] < 0.5})
+                      "candidates": candidates, "needs_confirmation": not scores or scores[0] < 50 or close})
     return {"items": items}
 
 

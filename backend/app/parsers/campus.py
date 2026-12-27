@@ -9,6 +9,7 @@ from .base import BaseConfigParser
 from .cisco_acl import bind_acls
 from .common import hostname_from, interface_networks, slug, wildcard_to_network
 from .registry import ParserRegistry
+from .static_routes import parse_static_route
 
 
 def _address(tokens: list[str], pos: int) -> tuple[str, int]:
@@ -140,13 +141,13 @@ class CampusSwitchParser(BaseConfigParser):
                     acl_seq = policy.sequence
                 else: warnings.append(ParserWarning(device=device_id, line=number, config=line, reason="unsupported ACL rule", parser=self.parser_id))
                 continue
-            if match := re.match(r"ip route\s+(\S+)(?:\s+(\S+))?(?:\s+(\S+))?", line):
-                destination, second, third = match.group(1), match.group(2), match.group(3)
-                if second and re.fullmatch(r"\d+\.\d+\.\d+\.\d+", second) and "/" not in destination:
-                    try: destination = str(ipaddress.ip_network(f"{destination}/{second}", strict=False)); next_hop = third
-                    except ValueError: next_hop = second
-                else: next_hop = second
-                routes.append(Route(device=device_id, destination=destination, next_hop=next_hop, trace=self.trace(number, raw)))
+            if line.startswith(("ip route ", "ipv6 route ")):
+                route = parse_static_route(line, device_id, self.trace(number, raw))
+                if route:
+                    routes.append(route)
+                else:
+                    warnings.append(ParserWarning(device=device_id, line=number, config=line,
+                        reason="静的経路の書式を解釈できません", parser=self.parser_id))
 
         segments: list[Segment] = []
         for vlan in vlans:
@@ -193,11 +194,10 @@ class AristaEOSParser(CampusSwitchParser):
     @classmethod
     def detect(cls, config: str) -> float:
         score = 0.0
-        score += .34 if re.search(r"(?m)^(?:daemon TerminAttr|management api http-commands|service routing protocols model multi-agent)", config) else 0
+        if re.search(r"(?m)^(?:daemon TerminAttr|management api http-commands|service routing protocols model multi-agent)\b", config):
+            score += .62
         score += .24 if re.search(r"(?m)^interface Ethernet\d+", config) else 0
         score += .22 if re.search(r"(?m)^(?:ip|ipv6) access-list \S+", config) else 0
-        if "management api http-commands" in config or "service routing protocols model multi-agent" in config:
-            score += .15
         score += .12 if re.search(r"(?m)^transceiver qsfp default-mode ", config) else 0
         score += .08 if re.search(r"(?m)^hostname \S+", config) else 0
         return min(score, 1.0)
