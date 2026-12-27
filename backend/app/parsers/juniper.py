@@ -5,6 +5,8 @@ import re
 from collections import defaultdict
 
 from ..models import AddressObject, CanonicalConfig, Confidence, Device, Interface, NATRule, ParserCapabilities, ParserWarning, Policy, Route, Segment, ServiceObject, Trace, VLAN, Zone
+from ..policy_utils import service_fields
+from .services import resolve_services, service
 from .base import BaseConfigParser
 from .common import hostname_from, interface_networks, slug
 from .junos_hier import hierarchical_to_set, is_hierarchical_junos
@@ -63,10 +65,13 @@ class JunosBaseParser(BaseConfigParser):
         policy_data: dict[tuple[str, str, str], dict] = defaultdict(lambda: {"src": [], "dst": [], "apps": [], "action": "unknown", "line": 0, "raw": "", "partial": False})
         global_policy_data: dict[str, dict] = defaultdict(lambda: {"from": [], "to": [], "src": [], "dst": [], "apps": [], "action": "unknown", "line": 0, "raw": "", "partial": False})
         unsupported: list[ParserWarning] = []
+        inactive = tuple("set " + line.strip()[11:] for line in self.lines if line.strip().startswith("deactivate "))
         applied_groups = {match.group(1) for raw in self.lines
                           if (match := re.match(r"set apply-groups\s+(\S+)", raw.strip()))}
         for n, raw in enumerate(self.lines, 1):
             line = raw.strip()
+            if any(line == prefix or line.startswith(prefix + " ") for prefix in inactive):
+                continue
             if match := re.match(r"set groups (\S+) (.+)", line):
                 if match.group(1) not in applied_groups: continue
                 line = "set " + match.group(2)
@@ -83,7 +88,7 @@ class JunosBaseParser(BaseConfigParser):
                 addresses.append(AddressObject(device=device_id, name=match.group(1), values=[match.group(2)]))
             elif match := re.match(r"set security address-book \S+ address-set (\S+) address (\S+)", line):
                 address_sets[match.group(1)].append(match.group(2))
-            elif match := re.match(r"set applications application (\S+) (protocol|destination-port) (\S+)", line):
+            elif match := re.match(r"set applications application (\S+) (protocol|destination-port|source-port) (\S+)", line):
                 custom_apps[match.group(1)][match.group(2)] = match.group(3)
             elif match := re.match(r"set applications application-set (\S+) application (\S+)", line):
                 app_sets[match.group(1)].append(match.group(2))
@@ -103,6 +108,10 @@ class JunosBaseParser(BaseConfigParser):
             elif match := re.match(r"set security nat (source|destination|static) rule-set (\S+) rule (\S+) then (?:source-nat|destination-nat|static-nat) (.+)", line):
                 key = match.group(1), match.group(2), match.group(3); nat_data[key]["translation"] = match.group(4)
                 nat_data[key]["line"] = n; nat_data[key]["raw"] = raw
+            elif match := re.fullmatch(r"set security policies from-zone (\S+) to-zone (\S+) policy (\S+) match (source|destination)-address-excluded", line):
+                policy_data[match[1], match[2], match[3]][match[4] + "_excluded"] = True
+            elif match := re.fullmatch(r"set security policies global policy (\S+) match (source|destination)-address-excluded", line):
+                global_policy_data[match[1]][match[2] + "_excluded"] = True
             elif match := re.match(r"set security policies from-zone (\S+) to-zone (\S+) policy (\S+) match (source-address|destination-address|application) (.+)", line):
                 key = match.group(1), match.group(2), match.group(3); data = policy_data[key]; data[{"source-address": "src", "destination-address": "dst", "application": "apps"}[match.group(4)]].extend(match.group(5).strip("[]").split()); data["line"] = n; data["raw"] = raw
             elif match := re.match(r"set security policies from-zone (\S+) to-zone (\S+) policy (\S+) then (permit|deny|reject)", line):
@@ -118,6 +127,9 @@ class JunosBaseParser(BaseConfigParser):
                 policy_data[(match.group(1), match.group(2), match.group(3))]["partial"] = True
             elif match := re.match(r"set security policies global policy (\S+) match \S+ .+", line):
                 global_policy_data[match.group(1)]["partial"] = True
+            elif match := re.match(r"set (?:routing-instances (\S+) )?routing-options (?:rib \S+ )?static route (\S+) (discard|reject)\b", line):
+                routes.append(Route(device=device_id, destination=match[2], vrf=match[1],
+                    route_type="blackhole" if match[3] == "discard" else "reject", trace=self.trace(n, raw)))
             elif match := re.match(r"set (?:routing-options|routing-options rib \S+) static route (\S+) (?:next-hop|qualified-next-hop) (\S+)", line):
                 routes.append(Route(device=device_id, destination=match.group(1), next_hop=match.group(2), trace=self.trace(n, raw)))
             elif match := re.match(r"set routing-instances \S+ routing-options static route (\S+) (?:next-hop|qualified-next-hop) (\S+)", line):
@@ -180,23 +192,25 @@ class JunosBaseParser(BaseConfigParser):
                 return True
             except ValueError:
                 return False
-        def resolve_app(name: str, seen: set[str] | None = None) -> list[tuple[str, str]]:
-            if name in APPS: return [APPS[name]]
-            if name.lower() == "any": return [("any", "any")]
-            if name in custom_apps:
-                app = custom_apps[name]
-                return [(app.get("protocol", "any"), app.get("destination-port", "any"))]
-            seen = set() if seen is None else seen
-            if name in app_sets and name not in seen:
-                return [service for member in app_sets[name] for service in resolve_app(member, seen | {name})]
-            return [("any", "any")]
+        definitions = {name: [service(*value)] for name, value in APPS.items()}
+        definitions.update({"any": [service("any")], "junos-ntp": [service("udp", "123")]})
+        for name, app in custom_apps.items():
+            definitions[name] = [service(app.get("protocol", "any"), app.get("destination-port", "any"),
+                                         app.get("source-port", "any"))]
+
+        def conditions(data: dict) -> dict:
+            services = resolve_services(data["apps"] or ["any"], definitions, app_sets)
+            for term in services:
+                if term.unresolved:
+                    warnings.append(ParserWarning(device=device_id, line=self.trace(data["line"], data["raw"]).line_start,
+                        config=data["raw"], reason=f"unresolved application: {term.unresolved}", parser=self.parser_id))
+            return dict(**service_fields(services), src_negate=data.get("source_excluded", False),
+                        dst_negate=data.get("destination_excluded", False))
+
         for seq, ((from_zone, to_zone, name), data) in enumerate(policy_data.items(), 1):
-            protocols, ports = [], []
-            for app in data["apps"] or ["any"]:
-                for proto, port in resolve_app(app): protocols.append(proto); ports.append(port)
             policies.append(Policy(id=f"{device_id}:{from_zone}:{to_zone}:{name}", device=device_id, name=name, sequence=seq,
                 src=data["src"] or ["any"], dst=data["dst"] or ["any"], src_segments=[zones[from_zone].segment_id] if from_zone in zones else [],
-                dst_segments=[zones[to_zone].segment_id] if to_zone in zones else [], protocol=list(dict.fromkeys(protocols)), dst_ports=list(dict.fromkeys(ports)),
+                dst_segments=[zones[to_zone].segment_id] if to_zone in zones else [], **conditions(data),
                 action=data["action"], direction="zone", from_zone=from_zone, to_zone=to_zone,
                 chain_id=f"zone:{from_zone}:{to_zone}",
                 confidence=Confidence.PARTIAL if data["partial"] else Confidence.EXACT,
@@ -214,9 +228,7 @@ class JunosBaseParser(BaseConfigParser):
         for name, data in global_policy_data.items():
             from_zones = data["from"] or zone_names
             to_zones = data["to"] or zone_names
-            protocols: list[str] = []; ports: list[str] = []
-            for app in data["apps"] or ["any"]:
-                for proto, port in resolve_app(app): protocols.append(proto); ports.append(port)
+            fields = conditions(data)
             for from_zone in from_zones:
                 for to_zone in to_zones:
                     if from_zone not in zones or to_zone not in zones: continue
@@ -225,7 +237,7 @@ class JunosBaseParser(BaseConfigParser):
                         name=name, sequence=sequence, order=1_000_000 + sequence,
                         src=data["src"] or ["any"], dst=data["dst"] or ["any"],
                         src_segments=[zones[from_zone].segment_id], dst_segments=[zones[to_zone].segment_id],
-                        protocol=list(dict.fromkeys(protocols)), dst_ports=list(dict.fromkeys(ports)),
+                        **fields,
                         action=data["action"], direction="zone", from_zone=from_zone, to_zone=to_zone,
                         chain_id=f"zone:{from_zone}:{to_zone}",
                         confidence=Confidence.PARTIAL if data["partial"] else Confidence.EXACT,

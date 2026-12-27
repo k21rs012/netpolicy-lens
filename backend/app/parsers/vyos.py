@@ -365,6 +365,13 @@ class VyOSParser(BaseConfigParser):
             destination = [value.removeprefix("!") for value in destination]
             source_ports = group_values("source port group", "source port", ["any"])
             destination_ports = group_values("destination port group", "destination port", ["any"])
+            def port_list(values):
+                return [part for value in values for part in ([value] if value.startswith("!") else value.split(","))]
+            source_ports = port_list(source_ports)
+            destination_ports = port_list(destination_ports)
+            protocol = data.get("protocol", "ip")
+            protocols = {"tcp_udp": ["tcp", "udp"], "6": ["tcp"], "17": ["udp"], "1": ["icmp"],
+                         "58": ["icmpv6"], "all": ["ip"]}.get(protocol, [protocol])
             base_chain = name.removeprefix("base-") if (family, name) in base_chains else None
             direction = ({"input": "in", "output": "out"}.get(base_chain, base_chain)
                          if base_chain else "unknown")
@@ -373,7 +380,7 @@ class VyOSParser(BaseConfigParser):
             policies.append(Policy(
                 id=f"{device_id}:{family}:{name}:{sequence}", device=device_id,
                 name=name, sequence=sequence, src=source, dst=destination,
-                protocol=[data.get("protocol", "ip")], src_ports=source_ports,
+                protocol=protocols, src_ports=source_ports,
                 dst_ports=destination_ports, src_negate=src_negate, dst_negate=dst_negate,
                 action=action_map.get(data.get("action", ""), "unknown"),
                 direction=direction,

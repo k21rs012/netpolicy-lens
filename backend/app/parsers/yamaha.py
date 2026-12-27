@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 
-from ..models import CanonicalConfig, Device, Interface, ParserCapabilities, ParserWarning, Policy, Route, Segment, VLAN
+from ..models import CanonicalConfig, Confidence, Device, Interface, ParserCapabilities, ParserWarning, Policy, Route, Segment, VLAN
 from .base import BaseConfigParser
 from .common import hostname_from, interface_networks, slug
 from .registry import ParserRegistry
@@ -27,7 +27,7 @@ class YamahaRTXParser(BaseConfigParser):
         hostname = hostname_from(self.config, self.source_file); device_id = slug(hostname)
         device = Device(id=device_id, hostname=hostname, vendor="yamaha", network_os="rtx", source_file=self.source_file)
         device.features["dynamic_routing"] = bool(re.search(r"(?m)^(?:ospf|bgp|rip) (?:use|router-id|autonomous-system)\b", self.config))
-        ifaces: dict[str, Interface] = {}; vlans: list[VLAN] = []; policies: list[Policy] = []; routes: list[Route] = []; bindings: list[tuple[str, str, list[str], set[str], int]] = []
+        ifaces: dict[str, Interface] = {}; vlans: list[VLAN] = []; policies: list[Policy] = []; routes: list[Route] = []; bindings: list[tuple[str, str, list[str], int, int]] = []
         vlan_ifaces: dict[int, str] = {}
         unsupported: list[ParserWarning] = []
         selected = {"pp": None, "tunnel": None}
@@ -57,7 +57,7 @@ class YamahaRTXParser(BaseConfigParser):
                 vlan_id = int(match.group(2)); vlan_ifaces[vlan_id] = match.group(1)
                 vlans.append(VLAN(device=device_id, id=vlan_id, name=match.group(3) or f"VLAN{match.group(2)}", trace=self.trace(n, raw)))
             elif match := re.match(
-                r"(?:ip|ipv6) filter (\d+) (pass|reject|restrict)"
+                r"(?:ip|ipv6) filter (\d+) (pass|reject|restrict)(?:-log|-nolog)?"
                 r"(?: (\S+))?(?: (\S+))?(?: (\S+))?(?: (\S+))?(?: (\S+))?$",
                 line,
             ):
@@ -68,17 +68,23 @@ class YamahaRTXParser(BaseConfigParser):
                     protocol=protocol.split(","), src_ports=src_port.split(","), dst_ports=dst_port.split(","),
                     action=action, trace=self.trace(n, raw)))
             elif match := re.match(r"(?:ip|ipv6) filter dynamic (\d+) (\S+) (\S+) (\S+)(?: (\S+))?", line):
-                service = match.group(4).lower(); services = {"ftp": ("tcp", "21"), "www": ("tcp", "80"),
-                    "https": ("tcp", "443"), "domain": ("udp", "53"), "smtp": ("tcp", "25")}
-                protocol, dst_port = services.get(service, (service if service in {"tcp", "udp", "icmp"} else "ip", "any"))
+                service = match.group(4).lower()
+                services = {"ftp": ("tcp", "21"), "www": ("tcp", "80"), "http": ("tcp", "80"),
+                            "https": ("tcp", "443"), "domain": ("udp", "53"), "dns": ("udp", "53"),
+                            "smtp": ("tcp", "25"), "pop3": ("tcp", "110"), "ntp": ("udp", "123")}
+                supported = service in services or service in {"tcp", "udp", "icmp"}
+                protocol, dst_port = services.get(service, (service if supported else "ip", "any"))
                 policies.append(Policy(id=f"{device_id}:dynamic{'6' if family == 6 else ''}:{match.group(1)}", device=device_id, ip_version=family,
                     name=f"dynamic-{match.group(1)}", sequence=int(match.group(1)), src=match.group(2).split(","),
                     dst=match.group(3).split(","), protocol=[protocol], dst_ports=[dst_port], action="permit",
+                    confidence=Confidence.EXACT if supported else Confidence.PARTIAL,
+                    unsupported_matches=[] if supported else [service],
                     states=["new", "established", "related"], trace=self.trace(n, raw)))
             elif match := re.match(r"(?:ip|ipv6) (\S+) secure filter (in|out) (.+)", line):
-                tokens = match.group(3).split(); dynamic_ids = set(tokens[tokens.index("dynamic") + 1:]) if "dynamic" in tokens else set()
-                ordered = tokens[tokens.index("dynamic") + 1:] + tokens[:tokens.index("dynamic")] if "dynamic" in tokens else tokens
-                bindings.append((match.group(1), match.group(2), ordered, dynamic_ids, family))
+                tokens = match.group(3).split()
+                split = tokens.index("dynamic") if "dynamic" in tokens else len(tokens)
+                dynamic = tokens[split + 1:]
+                bindings.append((match.group(1), match.group(2), dynamic + tokens[:split], len(dynamic), family))
             elif match := re.match(r"(ip|ipv6) route (\S+) gateway (\S+)(?: (\S+))?", line):
                 default = "::/0" if match.group(1) == "ipv6" else "0.0.0.0/0"
                 routes.append(Route(device=device_id, destination=default if match.group(2) == "default" else match.group(2), next_hop=match.group(3), interface=match.group(4), trace=self.trace(n, raw)))
@@ -97,18 +103,18 @@ class YamahaRTXParser(BaseConfigParser):
         static_map = {(p.ip_version, str(p.sequence)): p for p in policies if p.name.startswith("filter-")}
         dynamic_map = {(p.ip_version, str(p.sequence)): p for p in policies if p.name.startswith("dynamic-")}
         bind_counts: dict[tuple[int, str, str], int] = {}
-        for _, _, ids, dynamic_ids, family in bindings:
-            for pid in ids:
-                key = (family, "dynamic" if pid in dynamic_ids else "static", pid)
+        for _, _, ids, dynamic_count, family in bindings:
+            for order, pid in enumerate(ids):
+                key = (family, "dynamic" if order < dynamic_count else "static", pid)
                 bind_counts[key] = bind_counts.get(key, 0) + 1
         bound_items: list[Policy] = []; bound_keys: set[tuple[int, str, str]] = set()
-        for iface_name, direction, ids, dynamic_ids, family in bindings:
+        for iface_name, direction, ids, dynamic_count, family in bindings:
             iface = ifaces.setdefault(iface_name, Interface(device=device_id, name=iface_name))
             target = iface.acl_in if direction == "in" else iface.acl_out; target.extend(ids)
             for order, pid in enumerate(ids):
-                policy = dynamic_map.get((family, pid)) if pid in dynamic_ids else static_map.get((family, pid))
+                policy = dynamic_map.get((family, pid)) if order < dynamic_count else static_map.get((family, pid))
                 if policy:
-                    item = policy.model_copy(deep=True); key = (family, "dynamic" if pid in dynamic_ids else "static", pid)
+                    item = policy.model_copy(deep=True); key = (family, "dynamic" if order < dynamic_count else "static", pid)
                     item.interface = iface_name; item.direction = direction
                     item.chain_id = f"{direction}:{iface_name}:secure-filter{'6' if family == 6 else ''}"; item.order = order
                     if bind_counts[key] > 1: item.id = f"{policy.id}:{direction}:{iface_name}"

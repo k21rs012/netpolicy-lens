@@ -121,20 +121,27 @@ function ruleQuery(text: string) {
   };
 }
 
+export function matchingServices(rule: Policy, filters: RuleFilters) {
+  const source = portQuery(filters.sourcePort);
+  const destination = portQuery(filters.port);
+  const services = rule.services?.length ? rule.services : rule.protocol.map(protocol => ({
+    protocol, src_ports: rule.src_ports ?? ["any"], dst_ports: rule.dst_ports,
+  }));
+  return services.filter(s => (!filters.protocol || s.protocol === filters.protocol)
+    && source(s.src_ports) && destination(s.dst_ports));
+}
+
 export function filterRules(items: Policy[], owners: Map<string, { vendor: string; network_os: string }>, filters: RuleFilters) {
   const query = ruleQuery(filters.query);
   const source = endpointQuery(filters.source);
   const destination = endpointQuery(filters.destination);
-  const sourcePort = portQuery(filters.sourcePort);
-  const port = portQuery(filters.port);
   return items.filter(p => {
     const owner = owners.get(p.device);
     return (!filters.device || p.device === filters.device) &&
       (!filters.vendor || owner?.vendor === filters.vendor) &&
       (!filters.networkOs || owner?.network_os === filters.networkOs) &&
       (!filters.action || p.action === filters.action) &&
-      (!filters.protocol || p.protocol.includes(filters.protocol)) &&
       source(p.src, p.from_zone, p.src_negate) && destination(p.dst, p.to_zone, p.dst_negate) &&
-      sourcePort(p.src_ports ?? ["any"]) && port(p.dst_ports) && query(p);
+      matchingServices(p, filters).length > 0 && query(p);
   });
 }

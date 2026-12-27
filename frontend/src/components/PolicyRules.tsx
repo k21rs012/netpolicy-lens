@@ -45,6 +45,7 @@ function Endpoint({ label, values, negate, ports = ["any"], usesPorts }: {
 function RuleRow({ rule: p, openPath }: { rule: Policy; openPath: () => void }) {
   const traceId = useId();
   const [expanded, setExpanded] = useState(false);
+  const grouped = (p.services?.length ?? 0) > 1 || !!p.service_negate || !!p.services?.[0]?.unresolved;
   const usesPorts = p.protocol.some(value => portProtocols.includes(value.toLowerCase()));
   const warning = p.unsupported_matches?.join(" / ") ||
     (p.confidence === "PARTIAL" || p.confidence === "UNKNOWN" ? "条件または適用順を確定できません。" : "");
@@ -60,12 +61,19 @@ function RuleRow({ rule: p, openPath }: { rule: Policy; openPath: () => void }) 
           <strong>{p.name}</strong> <span>#{p.sequence}</span>
           <small>{p.device} · {binding(p)}</small>
         </th>
-        <Endpoint label="送信元" values={p.src} negate={p.src_negate} ports={p.src_ports} usesPorts={usesPorts} />
-        <Endpoint label="宛先" values={p.dst} negate={p.dst_negate} ports={p.dst_ports} usesPorts={usesPorts} />
+        <Endpoint label="送信元" values={p.src} negate={p.src_negate} ports={grouped ? [] : p.src_ports} usesPorts={usesPorts} />
+        <Endpoint label="宛先" values={p.dst} negate={p.dst_negate} ports={grouped ? [] : p.dst_ports} usesPorts={usesPorts} />
         <td className="rule-service">
           <span className="rule-label">通信条件</span>
           <div>
-            <code>{p.protocol.join(", ").toUpperCase()}</code>
+            {p.service_negate && <strong className="rule-negate">除外 </strong>}
+            {grouped ? p.services?.map((s, i) => (
+              <div key={i}>
+                {s.unresolved ? <span>未解決 {s.unresolved}</span> : (
+                  <code>{s.protocol.toUpperCase()} {s.src_ports.join(", ")} → {s.dst_ports.join(", ")}</code>
+                )}
+              </div>
+            )) : <code>{p.protocol.join(", ").toUpperCase()}</code>}
             {p.ip_version && <small>IPv{p.ip_version}</small>}
             {p.icmp_type != null && <small>ICMP type {p.icmp_type}</small>}
             {!!p.states?.length && <small>状態 {p.states.join(", ")}</small>}

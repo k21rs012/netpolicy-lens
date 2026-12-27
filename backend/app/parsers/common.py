@@ -22,8 +22,12 @@ def mask_to_prefix(mask: str) -> int:
 
 
 def wildcard_to_network(ip: str, wildcard: str) -> str:
-    mask = ".".join(str(255 - int(x)) for x in wildcard.split("."))
-    return str(ipaddress.IPv4Network(f"{ip}/{mask}", strict=False))
+    address = int(ipaddress.IPv4Address(ip))
+    bits = int(ipaddress.IPv4Address(wildcard))
+    if bits & (bits + 1):
+        # A non-contiguous wildcard cannot be represented by one CIDR.
+        return f"wildcard:{ip}:{wildcard}"
+    return str(ipaddress.IPv4Network((address, 32 - bits.bit_count()), strict=False))
 
 
 def interface_networks(addresses: list[str]) -> list[str]:

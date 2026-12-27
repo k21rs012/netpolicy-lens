@@ -65,8 +65,9 @@ def _interface_match(names: list[str], config: CanonicalConfig, segment: Segment
     if segment is None:
         return "PARTIAL"
     values = {v for i in config.interfaces if i.segment_id == segment.id for v in (i.name, i.zone) if v}
-    return "FULL" if any((not any(fnmatchcase(v, n[1:]) for v in values)) if n.startswith("!")
-                         else any(fnmatchcase(v, n) for v in values) for n in names) else "NONE"
+    if all(n.startswith("!") for n in names):
+        return "NONE" if any(fnmatchcase(v, n[1:]) for n in names for v in values) else "FULL"
+    return "FULL" if any(fnmatchcase(v, n) for n in names for v in values) else "NONE"
 
 
 def _match(config: CanonicalConfig, rule: NATRule, packet: Packet, ingress: Segment,

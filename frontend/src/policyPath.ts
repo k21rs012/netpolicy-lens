@@ -1,4 +1,4 @@
-import { contains, ipRange, isAny, matchesAddress, matchesPort, portRanges } from "./policySearch";
+import { contains, ipRange, isAny, matchingServices, matchesAddress, matchesPort, portRanges } from "./policySearch";
 import type { IpRange, PortRange, RuleFilters } from "./policySearch";
 import type { Policy, Segment } from "./types";
 
@@ -58,7 +58,11 @@ function portFor(values: string[], filter: string, query?: PortRange) {
 export function pathForRule(rule: Policy, filters: RuleFilters, segments: PathSegment[]): RulePath {
   const notes: string[] = [];
   const hints: RulePath["hints"] = {};
-  const { src, dst, src_ports = [], dst_ports } = rule;
+  const { src, dst } = rule;
+  const services = rule.service_negate ? [] : matchingServices(rule, filters);
+  const src_ports = [...new Set(services.flatMap(s => s.src_ports))];
+  const dst_ports = [...new Set(services.flatMap(s => s.dst_ports))];
+  if (rule.service_negate) notes.push("除外サービスです。確認する通信条件を指定してください。");
   const searchedIp = ipRange(filters.query);
   const searchedPort = /^\d/.test(filters.query.trim()) ? single(portRanges(filters.query)) : undefined;
   // A general search that matches both sides doesn't establish a direction.
@@ -73,7 +77,7 @@ export function pathForRule(rule: Policy, filters: RuleFilters, segments: PathSe
   const sourceId = segmentFor(segments.filter(s => !s.destinationOnly), nat?.inside ?? rule.src_segments, source, true);
   const destinationId = segmentFor(segments, nat?.outside ?? rule.dst_segments, destination);
   if (nat) notes.push("NAT対象を選ぶACLです。転送可否はインターフェースのACLで判定します。");
-  const protocols = rule.protocol.map(value => value.toLowerCase());
+  const protocols = [...new Set(services.map(s => s.protocol.toLowerCase()))];
   const proto = filters.protocol.toLowerCase() || single(protocols) || "";
   const protocol = proto === "icmpv6" ? "icmp" : [...portProtocols, "icmp"].includes(proto) ? proto : "";
   const families = new Set([source?.family, destination?.family].filter(f => f !== undefined));

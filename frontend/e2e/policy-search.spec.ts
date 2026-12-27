@@ -80,3 +80,18 @@ test("候補が複数ある場合に、先頭のセグメントや既定の通�
   const disjoint = pathForRule(policy, { ...emptyFilters, query: "450", port: "400-420" }, segments);
   expect(disjoint.conditions.port).toBe("");
 });
+
+test("複数サービスのプロトコルと両ポートの組を検索とPathで保つ", () => {
+  const rule = {
+    ...policy, protocol: ["tcp", "udp"], src_ports: ["1234", "2345"], dst_ports: ["443", "53"],
+    services: [
+      { protocol: "tcp", src_ports: ["1234"], dst_ports: ["443"] },
+      { protocol: "udp", src_ports: ["2345"], dst_ports: ["53"] },
+    ],
+  };
+  expect(matches({ protocol: "udp", port: "443" }, rule)).toBe(false);
+  expect(matches({ sourcePort: "1234", port: "53" }, rule)).toBe(false);
+  expect(matches({ protocol: "udp", port: "53" }, rule)).toBe(true);
+  expect(pathForRule(rule, { ...emptyFilters, protocol: "udp" }, []).conditions)
+    .toMatchObject({ protocol: "udp", sourcePort: "2345", port: "53" });
+});

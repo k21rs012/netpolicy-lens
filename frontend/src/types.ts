@@ -119,6 +119,8 @@ export interface Policy {
   src: string[];
   dst: string[];
   protocol: string[];
+  services?: { protocol: string; src_ports: string[]; dst_ports: string[]; unresolved?: string | null }[];
+  service_negate?: boolean;
   icmp_type?: number | null;
   dst_ports: string[];
   action: string;

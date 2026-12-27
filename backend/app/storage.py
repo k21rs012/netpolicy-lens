@@ -7,6 +7,7 @@ import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
+from .device_identity import scope_devices
 from .models import CanonicalConfig
 from .security import mask_canonical, mask_config
 
@@ -30,6 +31,7 @@ class SnapshotStore:
 
     def create(self, name: str, items: list[tuple[str, str, CanonicalConfig]], *,
                parser_version: str = "0.1.0", restored_from: dict | None = None) -> str:
+        scope_devices([(name, cfg) for name, _, cfg in items])
         snapshot_id = str(uuid.uuid4())
         with self.connect() as con:
             con.execute("INSERT INTO snapshots (id, name, created_at, parser_version, restored_from) VALUES (?, ?, ?, ?, ?)",
@@ -46,8 +48,10 @@ class SnapshotStore:
 
     def load(self, snapshot_id: str) -> list[CanonicalConfig]:
         with self.connect() as con:
-            rows = con.execute("SELECT canonical_json FROM configs WHERE snapshot_id=? ORDER BY source_file", (snapshot_id,)).fetchall()
-        return [CanonicalConfig.model_validate_json(r[0]) for r in rows]
+            rows = con.execute("SELECT source_file, canonical_json FROM configs WHERE snapshot_id=? ORDER BY source_file, rowid", (snapshot_id,)).fetchall()
+        entries = [(r[0], CanonicalConfig.model_validate_json(r[1])) for r in rows]
+        scope_devices(entries)  # Snapshots imported before duplicate IDs were scoped.
+        return [cfg for _, cfg in entries]
 
     def get(self, snapshot_id: str):
         with self.connect() as con:
@@ -85,5 +89,7 @@ class SnapshotStore:
             row = con.execute("SELECT s.*, COUNT(c.id) device_count FROM snapshots s LEFT JOIN configs c ON c.snapshot_id=s.id WHERE s.id=? GROUP BY s.id", (snapshot_id,)).fetchone()
             if row is None:
                 return None
-            rows = con.execute("SELECT source_file, raw_config, canonical_json FROM configs WHERE snapshot_id=? ORDER BY source_file", (snapshot_id,)).fetchall()
-        return self._metadata(row), [(r[0], r[1], CanonicalConfig.model_validate_json(r[2])) for r in rows]
+            rows = con.execute("SELECT source_file, raw_config, canonical_json FROM configs WHERE snapshot_id=? ORDER BY source_file, rowid", (snapshot_id,)).fetchall()
+        entries = [(r[0], r[1], CanonicalConfig.model_validate_json(r[2])) for r in rows]
+        scope_devices([(name, cfg) for name, _, cfg in entries])
+        return self._metadata(row), entries

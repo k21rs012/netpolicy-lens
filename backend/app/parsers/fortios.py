@@ -7,6 +7,8 @@ from ..models import (
     AddressObject, CanonicalConfig, Confidence, Device, Interface, NATRule, ParserCapabilities,
     ParserWarning, Policy, Route, Segment, ServiceObject, VLAN, Zone,
 )
+from ..policy_utils import service_fields
+from .services import resolve_services, service
 from .base import BaseConfigParser
 from .common import interface_networks, mask_to_prefix, slug
 from .registry import ParserRegistry
@@ -90,37 +92,57 @@ class FortiOSParser(BaseConfigParser):
             address_objects.append(AddressObject(device=device_id, name=block.name, values=address_values[block.name]))
         group_members = {b.name: b.values.get("member", []) for b in blocks if b.section in ("firewall addrgrp", "firewall addrgrp6")}
 
+        exclusions = {b.name: b.values.get("exclude-member", []) for b in blocks
+                      if b.section in ("firewall addrgrp", "firewall addrgrp6")
+                      and b.values.get("exclude") == ["enable"]}
+
+        def subtract(values: list[str], excluded: list[str]) -> list[str]:
+            try:
+                nets = [ipaddress.ip_network(v, strict=False) for v in values]
+                for value in excluded:
+                    cut = ipaddress.ip_network(value, strict=False)
+                    remaining = []
+                    for net in nets:
+                        if net.version != cut.version or not net.overlaps(cut):
+                            remaining.append(net)
+                        elif cut.subnet_of(net):
+                            remaining.extend(net.address_exclude(cut))
+                    nets = remaining
+                return [str(net) for net in nets]
+            except ValueError:
+                return ["unknown"]
+
         def resolve_addresses(names: list[str], seen: set[str] | None = None) -> list[str]:
             seen = seen or set(); result: list[str] = []
             for name in names or ["all"]:
-                if name in seen: continue
-                if name in group_members: result.extend(resolve_addresses(group_members[name], seen | {name}))
+                if name in seen:
+                    result.append("unknown")
+                elif name in group_members:
+                    values = resolve_addresses(group_members[name], seen | {name}) if group_members[name] else []
+                    if name in exclusions:
+                        values = (subtract(values, resolve_addresses(exclusions[name], seen | {name}))
+                                  if exclusions[name] else ["unknown"])
+                    result.extend(values)
                 else: result.extend(address_values.get(name, [name]))
             return list(dict.fromkeys(result))
 
         service_objects: list[ServiceObject] = []
-        service_values: dict[str, tuple[str, list[str]]] = {
-            "ALL": ("any", ["any"]), "HTTPS": ("tcp", ["443"]), "HTTP": ("tcp", ["80"]),
-            "SSH": ("tcp", ["22"]), "DNS": ("udp", ["53"]), "PING": ("icmp", ["any"]),
-        }
+        service_values = {name: [service(proto, port)] for name, proto, port in (
+            ("ALL", "any", "any"), ("HTTPS", "tcp", "443"), ("HTTP", "tcp", "80"),
+            ("SSH", "tcp", "22"), ("DNS", "udp", "53"), ("PING", "icmp", "any"), ("NTP", "udp", "123"))}
         for block in [b for b in blocks if b.section == "firewall service custom"]:
-            if block.values.get("tcp-portrange"): proto, ports = "tcp", block.values["tcp-portrange"]
-            elif block.values.get("udp-portrange"): proto, ports = "udp", block.values["udp-portrange"]
-            elif (block.values.get("protocol") or [""])[0].upper() in ("ICMP", "ICMP6"): proto, ports = "icmp", ["any"]
-            else: proto, ports = "any", ["any"]
-            service_values[block.name] = (proto, ports)
-            service_objects.append(ServiceObject(device=device_id, name=block.name, protocol=proto, ports=ports))
+            terms = []
+            for proto in ("tcp", "udp", "sctp"):
+                for entry in block.values.get(proto + "-portrange", []):
+                    dst, _, src = entry.partition(":")
+                    terms.append(service(proto, dst, src or "any"))
+            if (block.values.get("protocol") or [""])[0].upper() in ("ICMP", "ICMP6"):
+                terms.append(service("icmp"))
+            service_values[block.name] = terms
+            for term in terms:
+                service_objects.append(ServiceObject(device=device_id, name=block.name,
+                    protocol=term.protocol, ports=term.dst_ports))
         service_groups = {b.name: b.values.get("member", []) for b in blocks if b.section == "firewall service group"}
-
-        def resolve_services(names: list[str], seen: set[str] | None = None) -> tuple[list[str], list[str]]:
-            seen = seen or set(); protocols: list[str] = []; ports: list[str] = []
-            for name in names or ["ALL"]:
-                if name in seen: continue
-                if name in service_groups:
-                    p, q = resolve_services(service_groups[name], seen | {name}); protocols += p; ports += q
-                else:
-                    proto, values = service_values.get(name, ("any", ["any"])); protocols.append(proto); ports += values
-            return list(dict.fromkeys(protocols)), list(dict.fromkeys(ports))
 
         zones: list[Zone] = []
         zone_members: dict[str, list[str]] = {}
@@ -182,16 +204,6 @@ class FortiOSParser(BaseConfigParser):
                     result.add(name)
             return result
 
-        def unknown_services(names: list[str], seen: set[str] | None = None) -> set[str]:
-            seen = seen or set(); result: set[str] = set()
-            for name in names:
-                if name in seen or name in service_values: continue
-                if name in service_groups:
-                    result.update(unknown_services(service_groups[name], seen | {name}))
-                else:
-                    result.add(name)
-            return result
-
         policy_blocks = [b for b in blocks if b.section == "firewall policy"]
         policy_order = [block.name for block in policy_blocks]
         section = ""
@@ -211,10 +223,10 @@ class FortiOSParser(BaseConfigParser):
             if (block.values.get("status") or ["enable"])[0] == "disable":
                 continue
             source_names = block.values.get("srcintf", []); destination_names = block.values.get("dstintf", [])
-            protocols, ports = resolve_services(block.values.get("service", []))
+            terms = resolve_services(block.values.get("service") or ["ALL"], service_values, service_groups)
             action = (block.values.get("action") or ["deny"])[0]
             canonical_action = "permit" if action in ("accept", "allow") else "deny" if action == "deny" else "unknown"
-            supported_fields = {"name", "status", "srcintf", "dstintf", "srcaddr", "dstaddr", "service",
+            supported_fields = {"name", "status", "service-negate", "srcintf", "dstintf", "srcaddr", "dstaddr", "service",
                                 "action", "nat", "comments", "logtraffic", "schedule", "srcaddr-negate", "dstaddr-negate",
                                 "uuid", "fixedport", "port-preserve", "ippool", "poolname", "match-vip"}
             partial = bool(set(block.values) - supported_fields)
@@ -227,7 +239,8 @@ class FortiOSParser(BaseConfigParser):
                 dst_negate=(block.values.get("dstaddr-negate") or ["disable"])[0] == "enable",
                 src_segments=[segment_by_name[x.lower()] for x in source_names if x.lower() in segment_by_name],
                 dst_segments=[segment_by_name[x.lower()] for x in destination_names if x.lower() in segment_by_name],
-                protocol=protocols, dst_ports=ports, action=canonical_action, direction="zone",
+                **service_fields(terms), service_negate=block.values.get("service-negate") == ["enable"],
+                action=canonical_action, direction="zone",
                 chain_id="fortios:policy",
                 confidence=Confidence.PARTIAL if partial else Confidence.EXACT,
                 from_zone=None if "any" in source_names else ", ".join(source_names) or None,
@@ -242,7 +255,7 @@ class FortiOSParser(BaseConfigParser):
             policies.append(policy)
             unresolved = unknown_addresses([*block.values.get("srcaddr", []), *block.values.get("dstaddr", [])])
             unresolved.update(x for x in [*source_names, *destination_names] if x.lower() not in segment_by_name and x.lower() != "any")
-            unresolved.update(unknown_services(block.values.get("service", [])))
+            unresolved.update(t.unresolved for t in terms if t.unresolved)
             for reference in sorted(unresolved):
                 warnings.append(ParserWarning(device=device_id, line=block.line_start,
                     config="\n".join(block.raw_lines), reason=f"unresolved policy reference: {reference}", parser=self.parser_id))

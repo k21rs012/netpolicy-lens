@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 
-from ..models import CanonicalConfig, Device, Interface, ParserCapabilities, Policy, Route, Segment, VLAN
+from ..models import CanonicalConfig, Confidence, Device, Interface, ParserCapabilities, Policy, Route, Segment, VLAN
 from .base import BaseConfigParser
 from .common import hostname_from, interface_networks, mask_to_prefix, network_value, slug
 from .registry import ParserRegistry
@@ -69,15 +69,34 @@ class ExtremeBaseParser(BaseConfigParser):
                 voss_acl_direction[int(match.group(1))] = "out" if "out" in match.group(2).lower() else "in"; continue
             if match := re.match(r"filter acl vlan\s+(\d+)\s+(\d+)(?:\s+(in|out))?", line):
                 voss_bindings.append((int(match.group(2)), int(match.group(1)), match.group(3) or voss_acl_direction.get(int(match.group(2)), "in"))); continue
-            if match := re.match(r"filter acl ace\s+(\d+)\s+(\d+)$", line):
-                voss_aces[(int(match.group(1)), int(match.group(2)))]["line"] = number; continue
+            if match := re.fullmatch(r"filter acl ace\s+(\d+)\s+(\d+)(?:\s+(enable|disable))?", line):
+                data = voss_aces[(int(match[1]), int(match[2]))]
+                data.setdefault("line", number)
+                if match[3]:
+                    data["enabled"] = match[3] == "enable"
+                continue
             if match := re.match(r"filter acl ace action\s+(\d+)\s+(\d+)\s+(permit|deny|drop)", line):
                 data = voss_aces[(int(match.group(1)), int(match.group(2)))]; data["action"] = "permit" if match.group(3) == "permit" else "deny"; data["line"] = number; continue
-            if match := re.match(r"filter acl ace (?:ip|ipv6)\s+(\d+)\s+(\d+)\s+(.+)", line):
-                data = voss_aces[(int(match.group(1)), int(match.group(2)))]; tail = match.group(3); data["line"] = number
-                for key, pattern in (("src", r"(?:src-ip|src)\s+(\S+)"), ("dst", r"(?:dst-ip|dst)\s+(\S+)"),
-                                     ("protocol", r"protocol\s+(\S+)"), ("port", r"(?:dst-port|destination-port)\s+(\S+)")):
-                    if found := re.search(pattern, tail): data[key] = found.group(1)
+            if match := re.match(r"filter acl ace (ip|ipv6|protocol)\s+(\d+)\s+(\d+)\s+(.+)", line):
+                data = voss_aces[(int(match[2]), int(match[3]))]
+                data["line"] = number
+                if match[1] != "protocol":
+                    data["family"] = 6 if match[1] == "ipv6" else 4
+                tail = match[4]
+                for key, attribute in (("src", "src-ip|src"), ("dst", "dst-ip|dst"),
+                                       ("protocol", "protocol|ip-protocol-type"),
+                                       ("src_port", "(?:tcp-|udp-)?(?:src|source)-port"),
+                                       ("port", "(?:tcp-|udp-)?(?:dst|destination)-port")):
+                    if found := re.search(rf"(?:^|\s)({attribute})\s+(?:eq\s+)?(\S+)", tail):
+                        value = found[2]
+                        if found[1].startswith(("tcp-", "udp-")):
+                            data["protocol"] = found[1][:3]
+                        if key == "protocol":
+                            value = {"6": "tcp", "17": "udp", "1": "icmp"}.get(value, value)
+                        data[key] = value
+                        tail = tail[:found.start()] + tail[found.end():]
+                if tail.strip():
+                    data["unknown"] = tail.strip()
                 continue
         segments: list[Segment] = []
         for vlan in vlans.values():
@@ -107,6 +126,10 @@ class ExtremeBaseParser(BaseConfigParser):
             policies.append(Policy(id=f"{device.id}:acl-{acl}:{ace}", device=device.id,
                 name=f"acl-{acl}", sequence=ace, src=[str(data.get("src", "any"))],
                 dst=[str(data.get("dst", "any"))], protocol=[str(data.get("protocol", "ip"))],
+                ip_version=data.get("family"), enabled=data.get("enabled", True),
+                confidence=Confidence.PARTIAL if data.get("unknown") else Confidence.EXACT,
+                unsupported_matches=[str(data["unknown"])] if data.get("unknown") else [],
+                src_ports=[str(data.get("src_port", "any"))],
                 dst_ports=[str(data.get("port", "any"))], action=str(data.get("action", "unknown")),
                 direction=direction, interface=f"Vlan{vlan_id}" if vlan_id is not None else None,
                 src_segments=[segment_id] if segment_id and direction == "in" else [],

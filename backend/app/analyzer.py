@@ -9,7 +9,7 @@ from .policy_utils import DEFINITION_ONLY_NETWORK_OSES, policy_chain_key, policy
 
 
 def _is_any(value: str) -> bool:
-    return value.lower() in {"any", "*", "0.0.0.0/0", "::/0"}
+    return value.lower() in {"any", "*"}
 
 
 Coverage = Literal["NONE", "FULL", "PARTIAL"]
@@ -24,9 +24,15 @@ def _network_coverage(policy_values: list[str], segment: Segment) -> Coverage:
     """
     if any(_is_any(value) for value in policy_values): return "FULL"
     policy_networks: list[ipaddress.IPv4Network | ipaddress.IPv6Network] = []
+    wildcards: list[tuple[int, int]] = []
     unresolved = False
     for value in policy_values:
-        try: policy_networks.append(ipaddress.ip_network(value, strict=False))
+        try:
+            if value.startswith("wildcard:"):
+                _, base, bits = value.split(":")
+                wildcards.append((int(ipaddress.IPv4Address(base)), ~int(ipaddress.IPv4Address(bits))))
+            else:
+                policy_networks.append(ipaddress.ip_network(value, strict=False))
         except ValueError:
             if "-" in value:
                 first, last = value.split("-", 1)
@@ -44,7 +50,13 @@ def _network_coverage(policy_values: list[str], segment: Segment) -> Coverage:
     overlap = False; fully_covered = True
     for segment_network in segment_networks:
         compatible = [network for network in policy_networks if network.version == segment_network.version]
-        if any(segment_network.subnet_of(network) for network in compatible):
+        fixed = int(segment_network.netmask)
+        possible = [mask for base, mask in wildcards if segment_network.version == 4
+                    and not ((int(segment_network.network_address) ^ base) & fixed & mask)]
+        if possible:
+            overlap = True
+        if (any(not (mask & int(segment_network.hostmask)) for mask in possible)
+                or any(segment_network.subnet_of(network) for network in compatible)):
             overlap = True
         else:
             fully_covered = False
@@ -139,6 +151,7 @@ def build_matrix(configs: list[CanonicalConfig], source_ids: list[str] | None = 
             # service; keep mixed services as PARTIAL.
             allowed = [label for label in allowed if label not in denied]
             partial = any(coverage == "PARTIAL" or policy.confidence != Confidence.EXACT
+                          or any(s.unresolved for s in policy.services)
                           or policy.unsupported_matches or policy.icmp_type is not None
                           for policy, coverage, _ in matching)
             result = "PARTIAL" if partial or allowed and denied else "ALLOW" if allowed else "DENY" if denied else "UNKNOWN"

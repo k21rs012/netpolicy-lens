@@ -68,7 +68,8 @@ class CampusSwitchParser(BaseConfigParser):
     interface_pattern = r"interface\s+(.+)"
     acl_pattern = r"(?:ip|ipv6) access-list\s+(.+)"
     vlan_access_patterns = (r"switchport access vlan\s+(\d+)", r"vlan access\s+(\d+)")
-    acl_binding_patterns = (r"ip access-group\s+(\S+)\s+(in|out)", r"apply access-list (?:ip|ipv6)\s+(\S+)\s+(in|out)")
+    acl_binding_patterns = (r"(ip|ipv6) (?:access-group|traffic-filter)\s+(\S+)\s+(in|out)$",
+                            r"apply access-list (ip|ipv6)\s+(\S+)\s+(?:routed-)?(in|out)$")
 
     def parse(self) -> CanonicalConfig:
         hostname = hostname_from(self.config, self.source_file); device_id = slug(hostname)
@@ -78,6 +79,7 @@ class CampusSwitchParser(BaseConfigParser):
         interfaces: list[Interface] = []; vlans: list[VLAN] = []; routes: list[Route] = []
         policies: list[Policy] = []; warnings: list[ParserWarning] = []
         current_if: Interface | None = None; current_vlan: VLAN | None = None; current_acl: str | None = None; acl_seq = 0
+        current_family = 4
         current_acl_standard = False
         for number, raw in enumerate(self.lines, 1):
             line = raw.strip()
@@ -89,6 +91,7 @@ class CampusSwitchParser(BaseConfigParser):
                 current_vlan = VLAN(device=device_id, id=int(match.group(1)), name=f"VLAN{match.group(1)}", trace=self.trace(number, raw))
                 vlans.append(current_vlan); current_if = None; current_acl = None; continue
             if match := re.match(self.acl_pattern, line, re.I):
+                current_family = 6 if "ipv6" in line.lower().split()[:2] else 4
                 current_acl = match.group(1); current_acl_standard = bool(re.search(r"\baccess-list\s+standard\b", line, re.I))
                 current_if = None; current_vlan = None; acl_seq = 0; continue
             if not raw.startswith((" ", "\t")):
@@ -110,7 +113,14 @@ class CampusSwitchParser(BaseConfigParser):
                     if not handled:
                         for pattern in self.acl_binding_patterns:
                             if match := re.match(pattern, line):
-                                (current_if.acl_in if match.group(2) == "in" else current_if.acl_out).append(match.group(1)); handled = True; break
+                                family, name, direction = match.groups()
+                                if self.network_os == "alliedware-plus" and "traffic-filter" in line:
+                                    handled = True
+                                    break
+                                current_if.acl_by_family.setdefault(6 if family == "ipv6" else 4, {}).setdefault(direction, []).append(name)
+                                (current_if.acl_in if direction == "in" else current_if.acl_out).append(name)
+                                handled = True
+                                break
                     if not handled and line.startswith(("apply access-list", "ip access-group", "ipv6 access-group")):
                         warnings.append(ParserWarning(device=device_id, line=number, config=line, reason="unsupported ACL binding", parser=self.parser_id))
                 continue
@@ -118,7 +128,13 @@ class CampusSwitchParser(BaseConfigParser):
                 current_vlan.name = match.group(1); continue
             if current_acl and re.match(r"(?:\d+\s+)?(?:permit|deny)\s+", line):
                 policy = parse_acl_rule(self, device_id, current_acl, line, number, acl_seq, current_acl_standard)
-                if policy: policies.append(policy); acl_seq = policy.sequence
+                if policy:
+                    policy.ip_version = current_family
+                    if current_family == 6:
+                        policy.protocol = ["ip" if v == "ipv6" else v for v in policy.protocol]
+                        policy.id += ":ipv6"
+                    policies.append(policy)
+                    acl_seq = policy.sequence
                 else: warnings.append(ParserWarning(device=device_id, line=number, config=line, reason="unsupported ACL rule", parser=self.parser_id))
                 continue
             if match := re.match(r"ip route\s+(\S+)(?:\s+(\S+))?(?:\s+(\S+))?", line):
@@ -144,21 +160,8 @@ class CampusSwitchParser(BaseConfigParser):
                 iface.segment_id = f"{device_id}-if-{slug(iface.name)}"
                 segments.append(Segment(id=iface.segment_id, name=iface.description or iface.name, type="interface",
                     device=device_id, networks=interface_networks(iface.addresses)))
-        bindings = [(name, iface.name, direction, iface.segment_id) for iface in interfaces
-            for direction, names in (("in", iface.acl_in), ("out", iface.acl_out)) for name in names]
-        bound_policies: list[Policy] = []
-        for policy in policies:
-            matches = [binding for binding in bindings if binding[0] == policy.name]
-            if not matches: bound_policies.append(policy); continue
-            for index, (_, interface, direction, segment_id) in enumerate(matches):
-                item = policy.model_copy(deep=True)
-                item.interface, item.direction = interface, direction
-                item.chain_id = f"{direction}:{interface}:{item.name}"
-                if len(matches) > 1: item.id = f"{policy.id}:{direction}:{interface}"
-                if segment_id and direction == "in": item.src_segments = [segment_id]
-                if segment_id and direction == "out": item.dst_segments = [segment_id]
-                bound_policies.append(item)
-        policies = bound_policies
+        from .cisco_acl import bind_acls
+        policies = bind_acls(policies, interfaces)
         return CanonicalConfig(device=device, interfaces=interfaces, vlans=vlans, segments=segments,
             routes=routes, policies=policies, warnings=warnings)
 

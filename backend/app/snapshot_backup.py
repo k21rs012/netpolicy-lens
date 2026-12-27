@@ -107,7 +107,14 @@ def decode_backup(data: bytes) -> SnapshotBackup:
         devices, segments = set(), set()
         for item, original in zip(backup.configs, raw["configs"], strict=True):
             cfg = item.canonical
-            _same_shape(original["canonical"], cfg.model_dump(mode="json"))
+            normalized = cfg.model_dump(mode="json")
+            # Older v1 policies predate paired services. Only accept absence
+            # of the new fields together, never ignore unknown fields.
+            for old, current in zip(original["canonical"].get("policies", []), normalized["policies"], strict=True):
+                if not {"services", "service_negate"}.intersection(old):
+                    current.pop("services")
+                    current.pop("service_negate")
+            _same_shape(original["canonical"], normalized)
             if not cfg.device.id or cfg.device.id in devices:
                 raise BackupInvalid("機器IDが空または重複しています")
             devices.add(cfg.device.id)

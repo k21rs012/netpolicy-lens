@@ -127,7 +127,7 @@ class CiscoBaseParser(BaseConfigParser):
                     policies.append(parsed)
                 else: unsupported.append(ParserWarning(device=device.id, line=number, config=line, reason="unsupported ACL statement", parser=self.parser_id))
                 continue
-            if line.startswith(("ip route", "ip nat ")):
+            if line.startswith(("ip route ", "ipv6 route ", "ip nat ")):
                 entry = parse_forwarding(line, device.id, self.trace(number, raw))
                 if isinstance(entry, Route):
                     routes.append(entry)
@@ -218,12 +218,4 @@ class CiscoNXOSParser(CiscoBaseParser):
             self.config,
         )
         self.lines = self.config.splitlines()
-        result = super().parse()
-        existing = {(route.destination, route.next_hop) for route in result.routes}
-        for number, raw in enumerate(self.lines, 1):
-            line = raw.strip()
-            match = re.match(r"ip route\s+(\S+/\d+)\s+(?:\S+\s+)?(\d+\.\d+\.\d+\.\d+)", line)
-            if match and (match.group(1), match.group(2)) not in existing:
-                result.routes.append(Route(device=result.device.id, destination=match.group(1),
-                    next_hop=match.group(2), trace=self.trace(number, raw)))
-        return result
+        return super().parse()

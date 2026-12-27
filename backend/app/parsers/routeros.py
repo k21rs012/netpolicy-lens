@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from ipaddress import ip_network
 from collections import defaultdict
 
 from ..models import (
@@ -10,6 +11,59 @@ from ..models import (
 from .base import BaseConfigParser
 from .common import hostname_from, interface_networks, key_value_tokens, slug
 from .registry import ParserRegistry
+
+
+def _addresses(values: dict[str, str], family: int, side: str,
+               lists: dict[tuple[int, str], list[str]]) -> tuple[list[str], bool]:
+    direct = values.get(f"{side}-address", "")
+    name = values.get(f"{side}-address-list", "")
+    if not name:
+        return [direct.lstrip("!") or "any"], direct.startswith("!")
+    members = lists.get((family, name.lstrip("!")))
+    if members is None:
+        return [("ipv6:" if family == 6 else "") + name.lstrip("!")], name.startswith("!")
+    if not direct:
+        return members, name.startswith("!")
+    # Two match fields on one rule are conjunctive. De Morgan avoids
+    # enumerating the entire address space for two inverted conditions.
+    if name.startswith("!") and direct.startswith("!"):
+        return [*members, direct[1:]], True
+    try:
+        network = ip_network(direct.lstrip("!"), strict=False)
+        ranges = [ip_network(item, strict=False) for item in members]
+        if any(net.version != family for net in [network, *ranges]):
+            return ["unknown"], False
+        if not name.startswith("!") and not direct.startswith("!"):
+            return [str(net if net.subnet_of(network) else network)
+                    for net in ranges if net.overlaps(network)], False
+        include, exclude = ([network], ranges) if name.startswith("!") else (ranges, [network])
+        for other in exclude:
+            include = [part for net in include if not net.subnet_of(other)
+                       for part in (net.address_exclude(other) if net.overlaps(other) else [net])]
+        return list(map(str, include)), False
+    except ValueError:
+        return ["unknown"], False
+
+
+def _interfaces(values: dict[str, str], direction: str, lists: dict[str, list[str]],
+                unsupported: list[str]) -> list[str]:
+    direct = values.get(f"{direction}-interface")
+    key = f"{direction}-interface-list"
+    name = values.get(key)
+    if not name:
+        return [direct] if direct else []
+    members = lists.get(name.lstrip("!"))
+    if members is None or direct:
+        unsupported.append(key)
+        return [direct] if direct else []
+    if name.startswith("!"):
+        return ["!" + member for member in members]
+    # An omitted condition is unrestricted. An explicitly empty list matches nothing.
+    return members or [""]
+
+
+def _ports(value: str) -> list[str]:
+    return [value] if value.startswith("!") else value.split(",")
 
 
 @ParserRegistry.register
@@ -57,12 +111,19 @@ class MikroTikRouterOSParser(BaseConfigParser):
             logical_lines.append((start, number, pending)); pending = ""
         if pending: logical_lines.append((start, len(self.lines), pending))
         pending_policies: list[tuple[int, int, str, dict[str, str], int]] = []
+        pending_nat: list[tuple[int, str, dict[str, str]]] = []
         for number, line_end, raw in logical_lines:
             line = raw.strip()
             if not line or line.startswith("#"): continue
-            if line.startswith("/"): section = line; continue
+            if line.startswith("/"):
+                parts = re.split(r"\s+(?=(?:add|set)\s)", line, maxsplit=1)
+                section = parts[0]
+                if len(parts) == 1:
+                    continue
+                line = parts[1]
             if not line.startswith(("add ", "set ")): continue
             values = key_value_tokens(line)
+            disabled = values.get("disabled", "no").lower() in {"yes", "true"}
             family = 6 if section.startswith("/ipv6 ") else 4
             if section == "/interface vlan" and line.startswith("add "):
                 name = values.get("name", f"vlan{values.get('vlan-id', number)}")
@@ -87,36 +148,44 @@ class MikroTikRouterOSParser(BaseConfigParser):
                 for member in values.get("interfaces", "").split(","):
                     if member: interface_vrfs[member] = values.get("name", "main")
             elif section in {"/ip firewall address-list", "/ipv6 firewall address-list"} and line.startswith("add "):
-                address_values.setdefault((family, values.get("list", "unnamed")), []).append(values.get("address", "any"))
+                members = address_values.setdefault((family, values.get("list", "unnamed")), [])
+                if not disabled:
+                    members.append(values.get("address", "unknown"))
+            elif section == "/interface list" and line.startswith("add "):
+                interface_lists.setdefault(values.get("name", "unnamed"), [])
             elif section == "/interface list member" and line.startswith("add "):
-                interface_lists[values.get("list", "unnamed")].append(values.get("interface", "unknown"))
+                members = interface_lists[values.get("list", "unnamed")]
+                if not disabled:
+                    members.append(values.get("interface", "unknown"))
             elif section in {"/ip firewall filter", "/ipv6 firewall filter"} and line.startswith("add "):
                 pending_policies.append((number, line_end, raw, values, family))
             elif section == "/ip firewall nat" and line.startswith("add "):
-                action = values.get("action", "nat")
-                nat.append(NATRule(device=device.id, name=values.get("comment", f"nat-{number}"),
-                    type="exclude" if action == "accept" else "destination" if values.get("chain") == "dstnat" else "source",
-                    stage="destination" if values.get("chain") == "dstnat" else "source",
-                    dynamic_port=action in {"src-nat", "masquerade"},
-                    translated_port=int(values["to-ports"]) if values.get("to-ports", "").isdigit() else None,
-                    unsupported_matches=[
-                        *[key for key in values if key not in {"chain", "action", "src-address", "dst-address", "to-addresses", "to-ports", "protocol", "src-port", "dst-port", "in-interface", "out-interface", "in-interface-list", "out-interface-list", "disabled", "comment", "log", "log-prefix"}],
-                        *(["unsupported NAT action/chain"] if action not in {"accept", "src-nat", "dst-nat", "masquerade"} or values.get("chain") not in {"srcnat", "dstnat"} else []),
-                        *(["unsupported NAT port range"] if values.get("to-ports") and not values["to-ports"].isdigit() else []),
-                        *[f"unresolved {key}" for key in ("in-interface-list", "out-interface-list") if values.get(key) and values[key] not in interface_lists],
-                    ],
-                    original_src=values.get("src-address", "any"), original_dst=values.get("dst-address", "any"),
-                    translated_src=("masquerade" if action == "masquerade" else values.get("to-addresses")) if values.get("chain") != "dstnat" else None,
-                    translated_dst=values.get("to-addresses") if values.get("chain") == "dstnat" else None,
-                    protocol=values.get("protocol", "any"), ip_version=4, sequence=number,
-                    source_ports=[values["src-port"]] if values.get("src-port") else [],
-                    destination_ports=[values["dst-port"]] if values.get("dst-port") else [],
-                    in_interfaces=([values["in-interface"]] if values.get("in-interface")
-                                   else interface_lists.get(values.get("in-interface-list", ""), [])),
-                    out_interfaces=([values["out-interface"]] if values.get("out-interface")
-                                    else interface_lists.get(values.get("out-interface-list", ""), [])),
-                    disabled=values.get("disabled", "no").lower() in {"yes", "true"},
-                    trace=self.trace(number, raw)))
+                pending_nat.append((number, raw, values))
+        for number, raw, values in pending_nat:
+            unsupported: list[str] = []
+            in_names = _interfaces(values, "in", interface_lists, unsupported)
+            out_names = _interfaces(values, "out", interface_lists, unsupported)
+            action = values.get("action", "nat")
+            nat.append(NATRule(device=device.id, name=values.get("comment", f"nat-{number}"),
+                type="exclude" if action == "accept" else "destination" if values.get("chain") == "dstnat" else "source",
+                stage="destination" if values.get("chain") == "dstnat" else "source",
+                dynamic_port=action in {"src-nat", "masquerade"},
+                translated_port=int(values["to-ports"]) if values.get("to-ports", "").isdigit() else None,
+                unsupported_matches=[
+                    *[key for key in values if key not in {"chain", "action", "src-address", "dst-address", "to-addresses", "to-ports", "protocol", "src-port", "dst-port", "in-interface", "out-interface", "in-interface-list", "out-interface-list", "disabled", "comment", "log", "log-prefix"}],
+                    *(["unsupported NAT action/chain"] if action not in {"accept", "src-nat", "dst-nat", "masquerade"} or values.get("chain") not in {"srcnat", "dstnat"} else []),
+                    *(["unsupported NAT port range"] if values.get("to-ports") and not values["to-ports"].isdigit() else []),
+                    *unsupported,
+                ],
+                original_src=values.get("src-address", "any"), original_dst=values.get("dst-address", "any"),
+                translated_src=("masquerade" if action == "masquerade" else values.get("to-addresses")) if values.get("chain") != "dstnat" else None,
+                translated_dst=values.get("to-addresses") if values.get("chain") == "dstnat" else None,
+                protocol=values.get("protocol", "any"), ip_version=4, sequence=number,
+                source_ports=_ports(values["src-port"]) if values.get("src-port") else [],
+                destination_ports=_ports(values["dst-port"]) if values.get("dst-port") else [],
+                in_interfaces=in_names, out_interfaces=out_names,
+                disabled=values.get("disabled", "no").lower() in {"yes", "true"},
+                trace=self.trace(number, raw)))
         for number, line_end, raw, values, family in pending_policies:
             if values.get("disabled", "no").lower() in {"yes", "true"}: continue
             action = values.get("action", "drop"); chain = values.get("chain", "forward")
@@ -124,26 +193,21 @@ class MikroTikRouterOSParser(BaseConfigParser):
                           "reject": "reject", "tarpit": "deny", "jump": "jump", "return": "return"}
             canonical_action = action_map.get(action, "continue")
             terminal = canonical_action not in {"continue", "return"}
-            src_name = values.get("src-address-list"); dst_name = values.get("dst-address-list")
-            raw_src = values.get("src-address", src_name or "any"); raw_dst = values.get("dst-address", dst_name or "any")
-            if family == 6:
-                if src_name and "src-address" not in values:
-                    raw_src = ("!" if src_name.startswith("!") else "") + f"ipv6:{src_name.removeprefix('!')}"
-                if dst_name and "dst-address" not in values:
-                    raw_dst = ("!" if dst_name.startswith("!") else "") + f"ipv6:{dst_name.removeprefix('!')}"
-            src_negate = raw_src.startswith("!"); dst_negate = raw_dst.startswith("!")
-            raw_src = raw_src.removeprefix("!"); raw_dst = raw_dst.removeprefix("!")
-            in_names = [values["in-interface"]] if values.get("in-interface") else interface_lists.get(values.get("in-interface-list", ""), [])
-            out_names = [values["out-interface"]] if values.get("out-interface") else interface_lists.get(values.get("out-interface-list", ""), [])
+            src, src_negate = _addresses(values, family, "src", address_values)
+            dst, dst_negate = _addresses(values, family, "dst", address_values)
+            unsupported = []
+            in_names = _interfaces(values, "in", interface_lists, unsupported)
+            out_names = _interfaces(values, "out", interface_lists, unsupported)
             supported = {"chain", "action", "disabled", "src-address", "dst-address", "src-address-list",
-                         "dst-address-list", "protocol", "dst-port", "in-interface", "out-interface",
+                         "dst-address-list", "protocol", "src-port", "dst-port", "in-interface", "out-interface",
                          "in-interface-list", "out-interface-list", "connection-state", "jump-target", "comment"}
-            confidence = Confidence.PARTIAL if set(values) - supported else Confidence.EXACT
+            confidence = Confidence.PARTIAL if unsupported or set(values) - supported else Confidence.EXACT
             policies.append(Policy(id=f"{device.id}:filter:{number}", device=device.id,
                 name=values.get("comment", chain), sequence=number, order=len(policies) + 1,
-                src=address_values.get((family, src_name.removeprefix("!") if src_name else None), [raw_src]), dst=address_values.get((family, dst_name.removeprefix("!") if dst_name else None), [raw_dst]),
+                src=src, dst=dst, unsupported_matches=unsupported,
                 src_negate=src_negate, dst_negate=dst_negate,
-                protocol=[values.get("protocol", "ip")], dst_ports=values.get("dst-port", "any").split(","),
+                protocol=[values.get("protocol", "ip")], src_ports=_ports(values.get("src-port", "any")),
+                dst_ports=_ports(values.get("dst-port", "any")),
                 action=canonical_action, direction="forward" if chain == "forward" else "unknown",
                 interface=values.get("in-interface") or values.get("out-interface"),
                 in_interfaces=in_names, out_interfaces=out_names,

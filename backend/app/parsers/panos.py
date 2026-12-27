@@ -8,6 +8,9 @@ from ..models import (
     AddressObject, CanonicalConfig, Confidence, Device, Interface, NATRule, ParserCapabilities,
     ParserWarning, Policy, Route, Segment, ServiceObject, VLAN, Zone,
 )
+from ..models import ServiceMatch
+from ..policy_utils import service_fields
+from .services import resolve_services, service
 from .base import BaseConfigParser
 from .common import interface_networks, slug
 from .registry import ParserRegistry
@@ -70,7 +73,9 @@ class PANOSParser(BaseConfigParser):
         address_values: dict[str, list[str]] = {"any": ["any"]}
         address_objects: list[AddressObject] = []
         address_groups: dict[str, list[str]] = {}
-        service_values: dict[str, tuple[str, list[str]]] = {"any": ("any", ["any"])}
+        service_values = {"any": [service("any")], "service-https": [service("tcp", "443")],
+                          "service-http": [service("tcp", "80")]}
+        source_ports: dict[str, list[str]] = {}
         service_objects: list[ServiceObject] = []
         service_groups: dict[str, list[str]] = {}
         policy_data: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
@@ -108,9 +113,14 @@ class PANOSParser(BaseConfigParser):
                 address_objects.append(AddressObject(device=device_id, name=match.group(1), values=values))
             elif match := re.match(r"set address-group (\S+) static (.+)", line):
                 address_groups[match.group(1)] = _tokens(match.group(2))
-            elif match := re.match(r"set service (\S+) protocol (tcp|udp) port (.+)", line):
-                ports = _tokens(match.group(3)); service_values[match.group(1)] = (match.group(2), ports)
-                service_objects.append(ServiceObject(device=device_id, name=match.group(1), protocol=match.group(2), ports=ports))
+            elif match := re.match(r"set service (\S+) protocol (tcp|udp) (source-port|port) (.+)", line):
+                name, proto, side, value = match.groups()
+                ports = [port for token in _tokens(value) for port in token.split(",")]
+                if side == "source-port":
+                    source_ports[name] = ports
+                else:
+                    service_values[name] = [ServiceMatch(protocol=proto, dst_ports=ports)]
+                    service_objects.append(ServiceObject(device=device_id, name=name, protocol=proto, ports=ports))
             elif match := re.match(r"set service-group (\S+) members (.+)", line):
                 service_groups[match.group(1)] = _tokens(match.group(2))
             elif match := re.match(r"set network virtual-router (\S+) interface (.+)", line):
@@ -177,20 +187,16 @@ class PANOSParser(BaseConfigParser):
                 else: out += address_values.get(name, [name])
             return list(dict.fromkeys(out))
 
-        def resolve_services(names: list[str], apps: list[str]) -> tuple[list[str], list[str]]:
-            protocols: list[str] = []; ports: list[str] = []
-            def add(name: str, seen: set[str]):
-                if name in seen: return
-                if name in service_groups:
-                    for member in service_groups[name]: add(member, seen | {name})
-                elif name in service_values:
-                    proto, values = service_values[name]; protocols.append(proto); ports.extend(values)
-                elif name in ("application-default", "any"):
-                    for app_name in apps or ["any"]:
-                        proto, port = APPLICATIONS.get(app_name, ("any", "any")); protocols.append(proto); ports.append(port)
-                else: protocols.append("any"); ports.append("any")
-            for name in names or ["application-default"]: add(name, set())
-            return list(dict.fromkeys(protocols)), list(dict.fromkeys(ports))
+        for name, ports in source_ports.items():
+            for term in service_values.get(name, []):
+                term.src_ports = ports
+
+        def policy_services(names: list[str], apps: list[str]) -> list[ServiceMatch]:
+            defaults = [service(*APPLICATIONS[name]) if name in APPLICATIONS else
+                        service("any") if name == "any" else ServiceMatch(protocol="any", unresolved=name)
+                        for name in apps or ["any"]]
+            definitions = {**service_values, "application-default": defaults}
+            return resolve_services(names or ["application-default"], definitions, service_groups)
 
         segment_by_name = {z.name: z.segment_id for z in zones}
         policies: list[Policy] = []
@@ -207,16 +213,6 @@ class PANOSParser(BaseConfigParser):
                     result.add(name)
             return result
 
-        def unknown_services(names: list[str], seen: set[str] | None = None) -> set[str]:
-            seen = seen or set(); result: set[str] = set()
-            for name in names:
-                if name in seen or name in service_values or name == "application-default": continue
-                if name in service_groups:
-                    result.update(unknown_services(service_groups[name], seen | {name}))
-                else:
-                    result.add(name)
-            return result
-
         policy_order = sorted(policy_data, key=lambda key: (policy_tiers.get(key, 1), list(policy_data).index(key)))
         for name, where, anchor in policy_moves:
             if name not in policy_order: continue
@@ -230,7 +226,7 @@ class PANOSParser(BaseConfigParser):
             data = policy_data[key]; name = policy_names.get(key, key.rsplit(":", 1)[-1])
             if (data.get("disabled") or ["no"])[0] == "yes":
                 continue
-            protocols, ports = resolve_services(data.get("service", []), data.get("application", []))
+            terms = policy_services(data.get("service", []), data.get("application", []))
             action = (data.get("action") or ["deny"])[0]
             canonical_action = "permit" if action in ("allow", "permit") else "deny" if action in ("deny", "drop", "reset-client", "reset-server", "reset-both") else "unknown"
             lines = policy_lines[key]; line_no = lines[0][0]; line_end = lines[-1][0]
@@ -239,14 +235,14 @@ class PANOSParser(BaseConfigParser):
                 src=resolve_addresses(data.get("source", [])), dst=resolve_addresses(data.get("destination", [])),
                 src_segments=[segment_by_name[x] for x in data.get("from", []) if x in segment_by_name],
                 dst_segments=[segment_by_name[x] for x in data.get("to", []) if x in segment_by_name],
-                protocol=protocols, dst_ports=ports, action=canonical_action, direction="zone",
+                **service_fields(terms), action=canonical_action, direction="zone",
                 chain_id="panos:security",
                 confidence=Confidence.PARTIAL if key in partial_policies else Confidence.EXACT,
                 from_zone=", ".join(data.get("from", [])) or None, to_zone=", ".join(data.get("to", [])) or None,
                 trace=self.trace(line_no, raw, line_end)))
             unresolved = unknown_addresses([*data.get("source", []), *data.get("destination", [])])
             unresolved.update(x for x in [*data.get("from", []), *data.get("to", [])] if x not in segment_by_name)
-            unresolved.update(unknown_services(data.get("service", [])))
+            unresolved.update(t.unresolved for t in terms if t.unresolved)
             for reference in sorted(unresolved):
                 warnings.append(ParserWarning(device=device_id, line=line_no, config=raw,
                     reason=f"unresolved policy reference: {reference}", parser=self.parser_id))
@@ -265,7 +261,8 @@ class PANOSParser(BaseConfigParser):
                 translated_src = "interface-address"
             translated_port_match = re.search(r"translated-port\s+(\d+)", joined)
             nat_type = "destination" if data.get("destination-translation") else "source"
-            nat_protocols, nat_ports = resolve_services(data.get("service", []), [])
+            nat_service = service_fields(policy_services(data.get("service", []), []))
+            nat_protocols, nat_ports = nat_service["protocol"], nat_service["dst_ports"]
             original_port = int(nat_ports[0]) if nat_ports and nat_ports[0].isdigit() else None
             nat_rules.append(NATRule(device=device_id, name=name, type=nat_type,
                 original_src=resolve_addresses(data.get("source", []))[0],

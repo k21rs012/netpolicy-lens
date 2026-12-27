@@ -19,8 +19,8 @@ def _acl_address(tokens: list[str], pos: int) -> tuple[str, int]:
     if pos + 1 < len(tokens) and re.fullmatch(r"\d+\.\d+\.\d+\.\d+", tokens[pos + 1]):
         try:
             return wildcard_to_network(tokens[pos], tokens[pos + 1]), pos + 2
-        except ValueError:
-            pass
+        except ValueError as exc:
+            raise ValueError("ACLのワイルドカードマスクが不正です") from exc
     return tokens[pos], pos + 1
 
 

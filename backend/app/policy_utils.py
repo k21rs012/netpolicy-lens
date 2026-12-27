@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from .models import Policy
+from .models import Policy, ServiceMatch
 
 
 DEFINITION_ONLY_NETWORK_OSES = {
@@ -35,22 +35,47 @@ def policy_order(policy: Policy) -> int:
     return policy.order if policy.order is not None else policy.sequence
 
 
+def service_fields(services: list[ServiceMatch]) -> dict:
+    """Keep the flattened fields for clients, but match each alternative separately."""
+    if not services:
+        services = [ServiceMatch(protocol="any", unresolved="empty service group")]
+    return dict(services=services,
+                protocol=list(dict.fromkeys(s.protocol for s in services)),
+                src_ports=list(dict.fromkeys(v for s in services for v in s.src_ports)),
+                dst_ports=list(dict.fromkeys(v for s in services for v in s.dst_ports)))
+
+
+def services_for(policy: Policy):
+    if policy.services:
+        yield from policy.services
+    else:
+        for protocol in policy.protocol:
+            yield ServiceMatch(protocol=protocol, src_ports=policy.src_ports, dst_ports=policy.dst_ports)
+
+
 def service_labels(policy: Policy) -> list[str]:
     labels: list[str] = []
-    for protocol in policy.protocol:
-        for port in policy.dst_ports:
+    for service in services_for(policy):
+        if service.unresolved:
+            labels.append(f"未解決({service.unresolved})")
+            continue
+        protocol = service.protocol
+        for port in service.dst_ports:
             if protocol in ("ip", "any", "*") and port in ("any", "*"):
                 labels.append("ANY")
             elif port in ("any", "*"):
                 labels.append(f"{protocol.upper()}/type:{policy.icmp_type}" if policy.icmp_type is not None else protocol.upper())
             else:
                 labels.append(f"{protocol.upper()}/{port}")
-    return list(dict.fromkeys(labels))
+    labels = list(dict.fromkeys(labels))
+    return ["除外(" + ", ".join(labels) + ")"] if policy.service_negate else labels
 
 
 def port_matches(values: list[str], port: int | None) -> bool:
     if port is None or any(value.lower() in ("any", "*") for value in values):
         return True
+    if len(values) == 1 and values[0].startswith("!"):
+        return not port_matches(values[0][1:].split(","), port)
     for raw in values:
         value = raw.lower().removeprefix("eq ").strip()
         if value in SERVICE_PORTS and SERVICE_PORTS[value] == port:
@@ -73,6 +98,31 @@ def port_matches(values: list[str], port: int | None) -> bool:
     return False
 
 
+def service_coverage(policy: Policy, protocol: str, port: int | None,
+                     source_port: int | None, icmp_type: int | None) -> str:
+    if policy.icmp_type is not None and icmp_type is not None and policy.icmp_type != icmp_type:
+        return "NONE"
+    result = "NONE"
+    for service in services_for(policy):
+        if service.unresolved:
+            result = "PARTIAL"
+            continue
+        if service.protocol.lower() not in {"ip", "any", "*", protocol.lower()}:
+            continue
+        if not port_matches(service.src_ports, source_port) or not port_matches(service.dst_ports, port):
+            continue
+        if ((source_port is None and not {"any", "*"}.intersection(service.src_ports))
+                or (port is None and not {"any", "*"}.intersection(service.dst_ports))
+                or (policy.icmp_type is not None and icmp_type is None)):
+            result = "PARTIAL"
+            continue
+        result = "FULL"
+        break
+    if policy.service_negate:
+        return {"NONE": "FULL", "FULL": "NONE", "PARTIAL": "PARTIAL"}[result]
+    return result
+
+
 def packet_matches(
     policy: Policy,
     protocol: str,
@@ -80,8 +130,4 @@ def packet_matches(
     source_port: int | None = None,
     icmp_type: int | None = None,
 ) -> bool:
-    protocols = {value.lower() for value in policy.protocol}
-    protocol_ok = protocol.lower() in protocols or bool(protocols & {"ip", "any", "*"})
-    source_ok = source_port is None or port_matches(policy.src_ports, source_port)
-    type_ok = policy.icmp_type is None or icmp_type is None or policy.icmp_type == icmp_type
-    return protocol_ok and source_ok and type_ok and port_matches(policy.dst_ports, port)
+    return service_coverage(policy, protocol, port, source_port, icmp_type) != "NONE"

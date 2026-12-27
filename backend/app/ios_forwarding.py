@@ -29,7 +29,7 @@ def ios_filter(config: CanonicalConfig, ingress: Segment, egress: Segment | None
                                device=config.device.id, networks=list(packet.destination_addresses))
     return evaluate_device(config.model_copy(update={"policies": policies}), ingress, target,
                            packet.protocol, packet.destination_port, packet=packet,
-                           original_destination=original_destination)
+                           original_destination=original_destination, check_bindings=False)
 
 
 def ios_forward(config: CanonicalConfig, ingress: Segment, egress: Segment, packet: Packet,

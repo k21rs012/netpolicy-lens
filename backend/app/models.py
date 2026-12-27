@@ -104,7 +104,17 @@ class Route(BaseModel):
     trace: Trace | None = None
 
 
+class ServiceMatch(BaseModel):
+    """One allowed combination in a rule's service union."""
+    protocol: str
+    src_ports: list[str] = Field(default_factory=lambda: ["any"])
+    dst_ports: list[str] = Field(default_factory=lambda: ["any"])
+    unresolved: str | None = None
+
+
 class Policy(BaseModel):
+    services: list[ServiceMatch] = Field(default_factory=list)
+    service_negate: bool = False
     destination_vips: list[str] = Field(default_factory=list)
     vip_only: bool = False
     match_vip: bool | None = None
