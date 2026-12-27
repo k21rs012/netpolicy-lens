@@ -150,7 +150,9 @@ class CiscoASABaseParser(BaseConfigParser):
                 nat_commands.append((current_object.name if current_object else None, self.trace(number, raw)))
                 continue
             if current_if:
-                if match := re.match(r"description\s+(.+)", line): current_if.description = match.group(1)
+                if line in {"shutdown", "no shutdown"}:
+                    current_if.disabled = line == "shutdown"
+                elif match := re.match(r"description\s+(.+)", line): current_if.description = match.group(1)
                 elif match := re.match(r"nameif\s+(\S+)", line): current_if.zone = match.group(1)
                 elif match := re.match(r"security-level\s+(\d+)", line): current_if.security_level = int(match.group(1))
                 elif line.startswith("ip address dhcp"): continue
@@ -163,6 +165,7 @@ class CiscoASABaseParser(BaseConfigParser):
                 elif match := re.match(r"subnet\s+(\S+)\s+(\S+)", line): current_object.values.append(network_value(match.group(1), match.group(2)))
                 elif match := re.match(r"range\s+(\S+)\s+(\S+)", line): current_object.values.append(f"{match.group(1)}-{match.group(2)}")
                 elif match := re.match(r"network-object host\s+(\S+)", line): current_object.values.append(network_value(match.group(1) + "/32"))
+                elif match := re.match(r"group-object\s+(\S+)", line): current_object.values.append(match[1])
                 elif match := re.match(r"network-object object\s+(\S+)", line): current_object.values.append(match.group(1))
                 elif match := re.match(r"network-object\s+(\S+)\s+(\S+)", line): current_object.values.append(network_value(match.group(1), match.group(2)))
                 continue

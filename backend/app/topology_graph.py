@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ipaddress
 
+from .routing import disabled_segments
 from .models import CanonicalConfig, Segment
 from .reachability_models import TopologyData, TopologyEdge, TopologyNode, TopologySummary
 
@@ -56,9 +57,10 @@ def build_topology_model(configs: list[CanonicalConfig]) -> TopologyData:
             ))
     # Sweep address intervals so disjoint subnets never reach pair comparison.
     # Preserve the original segment/network ordering in the public response.
+    disabled = set().union(*(disabled_segments(cfg) for cfg in configs))
     intervals = []
     for index, segment in enumerate(segments):
-        if segment.type == "local" or segment.is_nat_endpoint:
+        if segment.type == "local" or segment.is_nat_endpoint or segment.id in disabled:
             continue
         for raw in segment.networks:
             try:

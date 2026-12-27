@@ -114,6 +114,9 @@ def decode_backup(data: bytes) -> SnapshotBackup:
                 if not {"services", "service_negate"}.intersection(old):
                     current.pop("services")
                     current.pop("service_negate")
+            for old, current in zip(original["canonical"].get("interfaces", []), normalized["interfaces"], strict=True):
+                if "disabled" not in old:
+                    current.pop("disabled")
             _same_shape(original["canonical"], normalized)
             if not cfg.device.id or cfg.device.id in devices:
                 raise BackupInvalid("機器IDが空または重複しています")

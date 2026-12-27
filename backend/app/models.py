@@ -33,6 +33,7 @@ class Device(BaseModel):
 
 
 class Interface(BaseModel):
+    disabled: bool = False
     device: str
     name: str
     description: str | None = None

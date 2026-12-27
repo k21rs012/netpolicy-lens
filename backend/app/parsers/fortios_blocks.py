@@ -24,12 +24,16 @@ class Block:
 def parse_blocks(lines: list[str], parser_id: str) -> tuple[list[Block], list[ParserWarning]]:
     section = ""
     block: Block | None = None
+    stack: list[tuple[str, Block | None]] = []
     blocks: list[Block] = []
     warnings: list[ParserWarning] = []
     for number, raw in enumerate(lines, 1):
         line = raw.strip()
         if match := re.match(r"config\s+(.+)", line):
+            stack.append((section, block))
             section = match.group(1)
+            if section != "ipv6" or stack[-1][0] != "system interface":
+                block = None
             continue
         if match := re.match(r"edit\s+(.+)", line):
             name = match.group(1).strip('"')
@@ -43,7 +47,7 @@ def parse_blocks(lines: list[str], parser_id: str) -> tuple[list[Block], list[Pa
             block = None
             continue
         if line == "end":
-            block = None; section = ""
+            section, block = stack.pop() if stack else ("", None)
             continue
         if match := re.match(r"set\s+(\S+)\s+(.+)", line):
             if block:

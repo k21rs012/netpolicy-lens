@@ -126,3 +126,20 @@ def test_existing_database_migration_preserves_snapshot(tmp_path):
     assert store.get('old')['name'] == 'existing'
     assert store.get('old')['restored_from'] is None
     assert SnapshotStore(path).get('old') == store.get('old')
+
+
+def test_backup_accepts_pre_service_and_interface_state_schema(saved):
+    client, store, sid = saved
+    data = client.get(f'/api/snapshots/{sid}/backup').json()
+    for item in data['configs']:
+        config = item['canonical']
+        for policy in config['policies']:
+            del policy['services'], policy['service_negate']
+        for iface in config['interfaces']:
+            del iface['disabled']
+    data['checksum'] = checksum(data)
+    response = upload(client, data)
+    assert response.status_code == 201, response.text
+    restored = store.load(response.json()['id'])
+    assert not any(i.disabled for cfg in restored for i in cfg.interfaces)
+    assert not any(p.services or p.service_negate for cfg in restored for p in cfg.policies)

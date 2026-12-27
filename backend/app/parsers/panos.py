@@ -49,6 +49,9 @@ class PANOSParser(BaseConfigParser):
     def __init__(self, config: str, source_file: str):
         # A PAN-OS set export may scope policy objects under ``vsys <name>``.
         # Removing that prefix one line at a time keeps source line traces exact.
+        scopes = set(re.findall(r"(?m)^(?:set|move) vsys (\S+) ", config))
+        if len(scopes) > 1:
+            raise ValueError("複数vsysの一括解析には未対応です。vsysごとに設定ファイルを分けてください。")
         self.original_lines = config.splitlines()
         config = re.sub(r"(?m)^set vsys \S+ ", "set ", config)
         super().__init__(config, source_file)
@@ -102,7 +105,7 @@ class PANOSParser(BaseConfigParser):
             elif match := re.match(r"set network interface vlan units (\S+) ip (\S+)", line):
                 name = match.group(1); iface = interfaces.setdefault(name, Interface(device=device_id, name=name, trace=self.trace(number, raw)))
                 iface.addresses.append(match.group(2))
-            elif match := re.match(r"set network interface (?:ethernet|aggregate-ethernet|loopback|vlan) (\S+)(?: layer3)? (?:units (\S+) )?ip (\S+)", line):
+            elif match := re.match(r"set network interface (?:ethernet|aggregate-ethernet|loopback|vlan) (\S+)(?: layer3)? (?:units (\S+) )?(?:ip|ipv6 address) (\S+)", line):
                 name = match.group(1) if not match.group(2) else match.group(2)
                 iface = interfaces.setdefault(name, Interface(device=device_id, name=name, trace=self.trace(number, raw)))
                 iface.addresses.append(match.group(3))
@@ -226,6 +229,9 @@ class PANOSParser(BaseConfigParser):
             data = policy_data[key]; name = policy_names.get(key, key.rsplit(":", 1)[-1])
             if (data.get("disabled") or ["no"])[0] == "yes":
                 continue
+            for attr in ("from", "to"):
+                if "any" in data.get(attr, []):
+                    data[attr] = []
             terms = policy_services(data.get("service", []), data.get("application", []))
             action = (data.get("action") or ["deny"])[0]
             canonical_action = "permit" if action in ("allow", "permit") else "deny" if action in ("deny", "drop", "reset-client", "reset-server", "reset-both") else "unknown"

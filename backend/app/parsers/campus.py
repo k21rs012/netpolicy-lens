@@ -6,6 +6,7 @@ from collections import defaultdict
 
 from ..models import CanonicalConfig, Confidence, Device, Interface, ParserCapabilities, ParserWarning, Policy, Route, Segment, VLAN
 from .base import BaseConfigParser
+from .cisco_acl import bind_acls
 from .common import hostname_from, interface_networks, slug, wildcard_to_network
 from .registry import ParserRegistry
 
@@ -97,7 +98,9 @@ class CampusSwitchParser(BaseConfigParser):
             if not raw.startswith((" ", "\t")):
                 current_if = None; current_vlan = None; current_acl = None
             if current_if:
-                if match := re.match(r"description\s+(.+)", line): current_if.description = match.group(1).strip('"')
+                if line in {"shutdown", "no shutdown"}:
+                    current_if.disabled = line == "shutdown"
+                elif match := re.match(r"description\s+(.+)", line): current_if.description = match.group(1).strip('"')
                 elif match := re.match(r"(?:ip|ipv6) address\s+(\S+)(?:\s+(\S+))?", line):
                     value = match.group(1)
                     if match.group(2) and "/" not in value:
@@ -160,7 +163,6 @@ class CampusSwitchParser(BaseConfigParser):
                 iface.segment_id = f"{device_id}-if-{slug(iface.name)}"
                 segments.append(Segment(id=iface.segment_id, name=iface.description or iface.name, type="interface",
                     device=device_id, networks=interface_networks(iface.addresses)))
-        from .cisco_acl import bind_acls
         policies = bind_acls(policies, interfaces)
         return CanonicalConfig(device=device, interfaces=interfaces, vlans=vlans, segments=segments,
             routes=routes, policies=policies, warnings=warnings)
@@ -193,7 +195,9 @@ class AristaEOSParser(CampusSwitchParser):
         score = 0.0
         score += .34 if re.search(r"(?m)^(?:daemon TerminAttr|management api http-commands|service routing protocols model multi-agent)", config) else 0
         score += .24 if re.search(r"(?m)^interface Ethernet\d+", config) else 0
-        score += .22 if re.search(r"(?m)^ip access-list \S+", config) else 0
+        score += .22 if re.search(r"(?m)^(?:ip|ipv6) access-list \S+", config) else 0
+        if "management api http-commands" in config or "service routing protocols model multi-agent" in config:
+            score += .15
         score += .12 if re.search(r"(?m)^transceiver qsfp default-mode ", config) else 0
         score += .08 if re.search(r"(?m)^hostname \S+", config) else 0
         return min(score, 1.0)
@@ -294,10 +298,7 @@ class AlliedWarePlusParser(CampusSwitchParser):
                 iface = current_iface
                 if iface:
                     iface.acl_in.append(match.group(1))
-                    for policy in result.policies:
-                        if policy.name == match.group(1):
-                            policy.interface = iface.name; policy.direction = "in"; policy.src_segments = [iface.segment_id] if iface.segment_id else []
-                            policy.chain_id = f"in:{iface.name}:{policy.name}"
+                    iface.acl_by_family.setdefault(4, {}).setdefault("in", []).append(match.group(1))
             if current_classifier and (match := re.match(r"match access-group\s+(\S+)", line)):
                 classifier_acls[current_classifier].append(match.group(1))
             if current_filter and indented and (match := re.match(r"classifier\s+(\S+)", line)):
@@ -314,12 +315,13 @@ class AlliedWarePlusParser(CampusSwitchParser):
             target = iface.acl_in if direction == "in" else iface.acl_out
             for acl_name in acl_names:
                 if acl_name not in target: target.append(acl_name)
-                for policy in result.policies:
-                    if policy.name == acl_name:
-                        policy.interface = iface.name; policy.direction = direction
-                        policy.chain_id = f"{direction}:{iface.name}:{policy.name}"
-                        if iface.segment_id and direction == "in": policy.src_segments = [iface.segment_id]
-                        if iface.segment_id and direction == "out": policy.dst_segments = [iface.segment_id]
+                for family in {p.ip_version for p in result.policies if p.name == acl_name and p.ip_version}:
+                    names = iface.acl_by_family.setdefault(family, {}).setdefault(direction, [])
+                    if acl_name not in names:
+                        names.append(acl_name)
+        result.policies = bind_acls([p for p in result.policies if not p.interface], result.interfaces) + [
+            p for p in result.policies if p.interface
+        ]
         from .allied import apply_vlan_filters
         apply_vlan_filters(self, result)
         return result

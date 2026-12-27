@@ -163,6 +163,8 @@ Matrixは送信元25件 × 宛先25件ずつ取得して表示します。送信
 
 後続機器で境界が見つかった場合も、ルール順序とジャンプ先を保って送信元から再評価します。再評価は最大128回、候補経路は最大128件です。上限で打ち切った場合、残りの範囲を `PARTIAL` として表示します。送信元IPやポートの範囲は分割しません。
 
+設定で明示的に停止したインターフェースは、取り込み時に警告を表示し、経路候補から外します。停止した入口・出口を指定すると、Pathと通信条件付きMatrixは `NO_ROUTE` を返します。複数のインターフェースが所属するZoneでは、有効なメンバーのネットワークを使います。
+
 動的ルーティングで実際に使われるRIB、PBRの未対応の照合条件、SD-WAN固有の経路選択、実機のECMPハッシュと分配率は再現しません。
 
 ### NAT
@@ -243,16 +245,19 @@ DNAT後の機器自身宛てはinputで評価します。機器発通信はprero
 | Cisco IOS / IOS-XE | Interface、VLAN、IPv4/IPv6 ACLとbinding、static route、IPv4静的NAT・静的PAT・ACLによる動的NAT |
 | Cisco NX-OS | Ethernet/SVI、VLAN、IPv4/IPv6 ACLとbinding、static route |
 | Cisco ASA / FTD | Interface/nameif、Zone、Network Object、extended ACL、access-group、static route、object/manual NAT |
-| Juniper Junos / SRX | set・階層形式、Interface、VLAN、Zone、Address Book/Set、Policy、application、static route、NAT |
+| Juniper Junos | set・階層形式、L3論理インターフェース、IRB、VLAN、inet/inet6入出力フィルター、静的経路 |
+| Juniper SRX | set・階層形式、Interface、VLAN、Zone、Address Book/Set、Policy、application、static route、NAT |
 | Yamaha RTX | Interface、802.1Q VLAN、IPv4/IPv6 Filterとbinding、static route、NAT descriptor |
 | Fortinet FortiOS | Interface、VLAN、Zone、Address/Service Object・Group、Policy、static route、Policy NAT |
-| Palo Alto PAN-OS | set形式・vsys scope、Interface、Zone、Address/Service Object・Group、Policy、Application、static route、NAT Policy |
+| Palo Alto PAN-OS | set形式・単一vsys、Interface、Zone、Address/Service Object・Group、Policy、Application、static route、NAT Policy |
 | HPE Aruba AOS-CX | Interface、VLAN/SVI、IPv4/IPv6 ACL、apply access-list、static route |
 | Arista EOS | Interface、VLAN/SVI、IPv4/IPv6 ACL、ip access-group、static route |
 | AlliedWare Plus | Interface、VLAN/IP interface、software/hardware ACL、VLAN hardware filter、static route |
 | VyOS | set・1.4.x階層形式、Interface/VIF、Zone/local、Firewall chain・Group・state、static/ECMP/terminal route、NAT |
-| ExtremeXOS / VOSS | VLAN/SVI、IPv4 address、static route、基本ACL |
+| ExtremeXOS / VOSS | VLAN/SVI、IPv4アドレス、静的経路、動的ACL（ExtremeXOS）、複数行のACE（VOSS） |
 | MikroTik RouterOS | VLAN/Interface、IPv4/IPv6 Address List・Firewall Filter・static/ECMP route、IPv4 source/destination NAT |
+
+**FortiOSの複数VDOM、PAN-OSの複数vsysを含むファイル**は、同じ名前のルールやオブジェクトを混ぜないため取り込みを停止します。対象のVDOMまたはvsysごとに、必要なインターフェースや参照先の設定を含めてファイルを分けてください。
 
 ## 保存・セキュリティ
 

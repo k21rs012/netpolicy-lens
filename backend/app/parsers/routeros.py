@@ -6,7 +6,7 @@ from collections import defaultdict
 
 from ..models import (
     AddressObject, CanonicalConfig, Confidence, Device, Interface, NATRule,
-    ParserCapabilities, Policy, Route, Segment, VLAN,
+    ParserCapabilities, ParserWarning, Policy, Route, Segment, VLAN,
 )
 from .base import BaseConfigParser
 from .common import hostname_from, interface_networks, key_value_tokens, slug
@@ -111,6 +111,7 @@ class MikroTikRouterOSParser(BaseConfigParser):
             logical_lines.append((start, number, pending)); pending = ""
         if pending: logical_lines.append((start, len(self.lines), pending))
         pending_policies: list[tuple[int, int, str, dict[str, str], int]] = []
+        unsupported_lines = []
         pending_nat: list[tuple[int, str, dict[str, str]]] = []
         for number, line_end, raw in logical_lines:
             line = raw.strip()
@@ -119,6 +120,14 @@ class MikroTikRouterOSParser(BaseConfigParser):
                 parts = re.split(r"\s+(?=(?:add|set)\s)", line, maxsplit=1)
                 section = parts[0]
                 if len(parts) == 1:
+                    if re.search(r"\s(?:add|set)=", line):
+                        if line.startswith(("/ip firewall filter ", "/ipv6 firewall filter ")):
+                            # Keep a malformed filter at its position rather than
+                            # falling through to RouterOS's implicit accept.
+                            family = 6 if line.startswith("/ipv6") else 4
+                            pending_policies.append((number, line_end, raw, {"invalid-filter": line}, family))
+                        unsupported_lines.append(ParserWarning(device=device.id, line=number, config=line,
+                            reason="RouterOSのコマンド形式を確認してください", parser=self.parser_id))
                     continue
                 line = parts[1]
             if not line.startswith(("add ", "set ")): continue
@@ -191,7 +200,7 @@ class MikroTikRouterOSParser(BaseConfigParser):
             action = values.get("action", "drop"); chain = values.get("chain", "forward")
             action_map = {"accept": "permit", "fasttrack-connection": "permit", "drop": "deny",
                           "reject": "reject", "tarpit": "deny", "jump": "jump", "return": "return"}
-            canonical_action = action_map.get(action, "continue")
+            canonical_action = "unknown" if "invalid-filter" in values else action_map.get(action, "continue")
             terminal = canonical_action not in {"continue", "return"}
             src, src_negate = _addresses(values, family, "src", address_values)
             dst, dst_negate = _addresses(values, family, "dst", address_values)
@@ -229,4 +238,5 @@ class MikroTikRouterOSParser(BaseConfigParser):
         for nat_rule in nat:
             nat_rule.semantics_version = 1
         return CanonicalConfig(device=device, interfaces=list(interfaces.values()), vlans=list(vlans.values()),
-            segments=segments, routes=routes, policies=policies, nat=nat, address_objects=objects)
+            segments=segments, routes=routes, policies=policies, nat=nat, address_objects=objects,
+            unsupported=unsupported_lines)

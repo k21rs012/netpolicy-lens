@@ -14,7 +14,7 @@ from app.storage import SnapshotStore
 def audit_cases():
     for path in sorted(Path(__file__).with_name("fixtures").glob("policy_audit*.json")):
         for code, case in json.loads(path.read_text()).items():
-            yield pytest.param(case, id=f"{code}-{case['parser']}")
+            yield pytest.param(code, case, id=f"{code}-{case['parser']}")
 
 
 def segment(config, address):
@@ -22,9 +22,35 @@ def segment(config, address):
                 and any(ip_address(address) in ip_network(n, strict=False) for n in s.networks))
 
 
-@pytest.mark.parametrize("case", audit_cases())
-def test_path_and_matrix(case):
-    config, _ = ParserRegistry.parse("\n".join(case["config"]) + "\n", "lab.conf", case["parser"])
+ROUTES = {
+    "X01": ("0.0.0.0/0", "10.0.2.254", None),
+    "X11": ("0.0.0.0/0", "10.0.2.254", None),
+    "X14": ("10.0.2.0/25", "10.0.1.99", None),
+    "R08": ("::/0", "2001:db8:1::fe", None),
+    "C39": ("10.0.2.0/25", "10.0.1.99", 10),
+    **{code: ("2001:db8:2::/65", "2001:db8:1::fe", None) for code in ("C16", "C26", "C36")},
+}
+
+
+@pytest.mark.parametrize("code,case", audit_cases())
+def test_path_and_matrix(code, case):
+    raw = "\n".join(case["config"]) + "\n"
+    if "reject" in case:
+        with pytest.raises(ValueError, match=case["reject"]):
+            ParserRegistry.parse(raw, "lab.conf", case["parser"])
+        return
+    config, ranked = ParserRegistry.parse(raw, "lab.conf", case["parser"])
+    if code.startswith("D") or code == "J00":
+        assert ranked[0].parser_id == case["parser"]
+    if code in ROUTES:
+        assert [(r.destination, r.next_hop, r.metric) for r in config.routes] == [ROUTES[code]]
+    if code == "F07":
+        assert not config.routes
+    if code == "M07":
+        assert config.unsupported
+    if code.startswith("H-"):
+        assert any(i.disabled for i in config.interfaces)
+        assert config.warnings
     for check in case["checks"]:
         src = segment(config, check["src"])
         dst = segment(config, check["dst"])
@@ -32,6 +58,8 @@ def test_path_and_matrix(case):
         extra = {k: check[k] for k in ("source_port", "source_ip", "destination_ip", "state") if k in check}
         path = analyze_reachability([config], src, dst, source_mode="ingress", **common, **extra)
         assert path["result"] == check["expected"], check
+        if code == "D01a" and check["expected"] == "PARTIAL":
+            assert list(path["flow"]["current"]["source_addresses"]) == ["10.0.2.1/32"]
         if "translated_src" in check:
             assert list(path["flow"]["current"]["source_addresses"]) == [check["translated_src"]]
         # Matrix covers the whole segment, without a host or source port filter.
@@ -80,3 +108,45 @@ ip access-list extended WEB
             expected = "ALLOW" if filename == "A.conf" else "DENY"
             assert analyze_reachability(configs, src, dst, "tcp", 443)["result"] == expected
             assert build_query_matrix(configs, "tcp", 443, src, dst)[0].result == expected
+
+
+def test_asa_global_rule_cannot_override_explicit_input_deny():
+    raw = """ASA Version 9.18(3)
+hostname lab
+interface GigabitEthernet0/0
+ nameif inside
+ ip address 10.0.1.1 255.255.255.0
+interface GigabitEthernet0/1
+ nameif outside
+ ip address 10.0.2.1 255.255.255.0
+access-list ALL extended permit ip any any
+access-group ALL global
+access-list BLOCK extended deny tcp any any eq 22
+access-group BLOCK in interface inside
+"""
+    cfg, _ = ParserRegistry.parse(raw, "asa.conf")
+    src, dst = segment(cfg, "10.0.1.10"), segment(cfg, "10.0.2.10")
+    assert analyze_reachability([cfg], src, dst, "tcp", 22)["result"] == "DENY"
+    assert analyze_reachability([cfg], src, dst, "tcp", 443)["result"] == "ALLOW"
+
+
+def test_disabled_svi_with_active_access_port():
+    raw = """version 12.4
+hostname lab
+vlan 20
+interface GigabitEthernet0/0
+ ip address 10.0.1.1 255.255.255.0
+ ip access-group WEB in
+interface GigabitEthernet0/1
+ switchport access vlan 20
+ no shutdown
+interface Vlan20
+ ip address 10.0.2.1 255.255.255.0
+ shutdown
+ip access-list extended WEB
+ 10 permit ip any any
+"""
+    cfg, _ = ParserRegistry.parse(raw, "svi.conf", "cisco_ios")
+    src, dst = segment(cfg, "10.0.1.10"), segment(cfg, "10.0.2.10")
+    assert analyze_reachability([cfg], src, dst, "tcp", 443)["result"] == "NO_ROUTE"
+    assert analyze_reachability([cfg], dst, src, "tcp", 443)["result"] == "NO_ROUTE"

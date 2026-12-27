@@ -179,7 +179,7 @@ def evaluate_chain(
             result = "UNKNOWN"
         return ChainVerdict(
             result=result, reason=f"{policy.name} / Rule {policy.sequence}{suffix}",
-            policy=policy.id, trace=policy.trace, chain=key[-1],
+            policy=policy.id, trace=policy.trace, chain=policy_chain_key(policy)[-1],
         )
     default_action = next((rule.default_action for rule in rules if rule.default_action), None)
     if default_action == "return":
@@ -272,7 +272,7 @@ def evaluate_device(
         if policy_applies(policy, config, ingress, egress, ingress_interfaces, egress_interfaces):
             chains.setdefault(policy_chain_key(policy), []).append(policy)
     entry_chains = {key: rules for key, rules in chains.items() if any(rule.entrypoint for rule in rules)}
-    if check_bindings and config.device.network_os in {"ios", "ios-xe", "nx-os", "aos-cx", "eos"}:
+    if check_bindings and config.device.network_os in {"ios", "ios-xe", "nx-os", "aos-cx", "eos", "junos"}:
         expected_refs = {(name, direction, iface.name)
                          for direction, segment in (("in", ingress), ("out", egress))
                          for iface in config.interfaces if iface.segment_id == segment.id
@@ -299,6 +299,16 @@ def evaluate_device(
             result="DENY" if firewall_default_deny else "UNKNOWN",
             reason="適用Policyの暗黙deny" if firewall_default_deny else "一致する適用Policyを確認できません",
         )
+    # ASA checks global access rules only when no inbound rule matched.
+    # An explicit inbound deny must stop here, and outbound ACLs remain separate.
+    if config.device.network_os in {"asa", "ftd"}:
+        incoming = [rules for rules in entry_chains.values() if rules[0].direction == "in"]
+        global_rules = [rules for rules in entry_chains.values() if rules[0].direction == "global"]
+        if incoming and global_rules:
+            entry_chains = {key: rules for key, rules in entry_chains.items()
+                            if rules[0].direction not in {"in", "global"}}
+            ordered = [p for rules in incoming + global_rules for p in sorted(rules, key=policy_order)]
+            entry_chains[("asa", "in")] = [p.model_copy(update={"order": i}) for i, p in enumerate(ordered)]
     verdicts = [evaluate_chain(config, rules, ingress, egress, protocol, port, state, chains,
                                source_port=source_port, packet=packet, original_destination=original_destination)
                 for rules in entry_chains.values()]

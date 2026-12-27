@@ -29,7 +29,7 @@ class VyOSParser(BaseConfigParser):
     def detect(cls, config: str) -> float:
         normalized = "\n".join(command for _, command, _, _ in _configuration_commands(config))
         score = 0.0
-        score += 0.3 if re.search(r"(?m)^set interfaces ethernet \S+ address ", normalized) else 0
+        score += 0.3 if re.search(r"(?m)^set interfaces ethernet \S+ (?:vif \d+ )?address ", normalized) else 0
         score += 0.28 if re.search(r"(?m)^set firewall (?:ipv4 |ipv6 )?(?:name|ipv6-name|zone|forward|input|output) ", normalized) else 0
         score += 0.18 if re.search(r"(?m)^set protocols static route", normalized) else 0
         score += 0.14 if re.search(r"(?m)^set nat (?:source|destination) rule", normalized) else 0
@@ -87,7 +87,11 @@ class VyOSParser(BaseConfigParser):
             route.options.append(option)
             return option
 
+        disabled = set()
         for number, line, raw, structural in commands:
+            if match := re.fullmatch(r"set interfaces \S+ (\S+)(?: vif (\d+))? disable", line):
+                disabled.add(f"{match[1]}.{match[2]}" if match[2] else match[1])
+                continue
             if line.startswith("set system host-name "):
                 continue
             if match := re.match(
@@ -284,6 +288,7 @@ class VyOSParser(BaseConfigParser):
                     interfaces[member].zone = name
                     interfaces[member].segment_id = segment_id
         for interface in interfaces.values():
+            interface.disabled = interface.name in disabled or interface.name.split(".")[0] in disabled
             if not interface.segment_id:
                 interface.segment_id = f"{device_id}-if-{slug(interface.name)}"
                 segments.append(Segment(

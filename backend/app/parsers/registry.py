@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .base import BaseConfigParser
+from .common import interface_networks
+from ..models import ParserWarning
 
 
 @dataclass
@@ -43,6 +45,24 @@ class ParserRegistry:
             raise ValueError("Network OSを特定できません。Network OSを指定してください。")
         result = parser(config, source_file).parse()
         result.device.confidence = round(confidence, 2)
+        for iface in result.interfaces:
+            if not iface.disabled:
+                continue
+            result.warnings.append(ParserWarning(device=result.device.id, parser=parser.parser_id,
+                line=iface.trace.line_start if iface.trace else 1, config=iface.name,
+                reason=f"{iface.name} は設定で停止しているため経路候補から除外しました"))
+        # A zone may retain other, active members. Keep a fully disabled
+        # segment visible for inspection but do not route through it.
+        by_segment = {}
+        for iface in result.interfaces:
+            if iface.segment_id and iface.addresses:
+                by_segment.setdefault(iface.segment_id, []).append(iface)
+        for segment in result.segments:
+            members = by_segment.get(segment.id, [])
+            if any(i.disabled for i in members) and any(not i.disabled for i in members):
+                segment.networks = list(dict.fromkeys(
+                    net for i in members if not i.disabled for net in interface_networks(i.addresses)
+                ))
         return result, ranked
 
     @classmethod

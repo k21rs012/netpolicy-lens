@@ -17,7 +17,7 @@ POLICY_FIELDS = (
     "jump_target", "default_jump_target", "unsupported_matches", "confidence",
     "services", "service_negate", "destination_vips", "vip_only", "match_vip",
 )
-INTERFACE_FIELDS = ("vrf", "policy_route_map", "description", "addresses", "vlan_id", "trunk_vlans", "zone", "segment_id", "acl_in", "acl_out", "acl_by_family")
+INTERFACE_FIELDS = ("disabled", "vrf", "policy_route_map", "description", "addresses", "vlan_id", "trunk_vlans", "zone", "segment_id", "acl_in", "acl_out", "acl_by_family")
 VLAN_FIELDS = ("name", "subnets", "gateway")
 ZONE_FIELDS = ("interfaces", "segment_id")
 

@@ -48,6 +48,10 @@ class FortiOSParser(BaseConfigParser):
 
     def parse(self) -> CanonicalConfig:
         blocks, unsupported = parse_blocks(self.lines, self.parser_id)
+        vdoms = {b.name for b in blocks if b.section == "vdom"}
+        vdoms.update(v for b in blocks if b.section == "system interface" for v in b.values.get("vdom", []))
+        if len(vdoms) > 1:
+            raise ValueError("複数VDOMの一括解析には未対応です。VDOMごとに設定ファイルを分けてください。")
         global_block = next((b for b in blocks if b.section == "system global" and "hostname" in b.values), None)
         hostname = global_block.values["hostname"][0] if global_block else slug(self.source_file.rsplit(".", 1)[0])
         device_id = slug(hostname)
@@ -62,7 +66,7 @@ class FortiOSParser(BaseConfigParser):
         iface_by_name: dict[str, Interface] = {}
         for block in [b for b in blocks if b.section == "system interface"]:
             values = block.values
-            iface = Interface(device=device_id, name=block.name,
+            iface = Interface(device=device_id, name=block.name, disabled=values.get("status") == ["down"],
                 description=(values.get("description") or values.get("alias") or [None])[0],
                 vrf=(values.get("vrf") or [None])[0],
                 trace=self._block_trace(block))
@@ -226,15 +230,21 @@ class FortiOSParser(BaseConfigParser):
             terms = resolve_services(block.values.get("service") or ["ALL"], service_values, service_groups)
             action = (block.values.get("action") or ["deny"])[0]
             canonical_action = "permit" if action in ("accept", "allow") else "deny" if action == "deny" else "unknown"
+            ipv6_only = ("srcaddr6" in block.values or "dstaddr6" in block.values) and not (
+                "srcaddr" in block.values or "dstaddr" in block.values)
             supported_fields = {"name", "status", "service-negate", "srcintf", "dstintf", "srcaddr", "dstaddr", "service",
                                 "action", "nat", "comments", "logtraffic", "schedule", "srcaddr-negate", "dstaddr-negate",
                                 "uuid", "fixedport", "port-preserve", "ippool", "poolname", "match-vip"}
+            if ipv6_only:
+                supported_fields.update({"srcaddr6", "dstaddr6"})
             partial = bool(set(block.values) - supported_fields)
             if block.values.get("schedule") and block.values["schedule"][0].lower() != "always": partial = True
             policy = Policy(id=f"{device_id}:policy:{block.name}", device=device_id,
                 name=(block.values.get("name") or [f"policy-{block.name}"])[0],
                 sequence=int(block.name) if block.name.isdigit() else order, order=order,
-                src=resolve_addresses(block.values.get("srcaddr", [])), dst=resolve_addresses(block.values.get("dstaddr", [])),
+                ip_version=6 if ipv6_only else 4 if not {"srcaddr6", "dstaddr6"}.intersection(block.values) else None,
+                src=resolve_addresses(block.values.get("srcaddr6" if ipv6_only else "srcaddr", [])),
+                dst=resolve_addresses(block.values.get("dstaddr6" if ipv6_only else "dstaddr", [])),
                 src_negate=(block.values.get("srcaddr-negate") or ["disable"])[0] == "enable",
                 dst_negate=(block.values.get("dstaddr-negate") or ["disable"])[0] == "enable",
                 src_segments=[segment_by_name[x.lower()] for x in source_names if x.lower() in segment_by_name],
@@ -270,9 +280,13 @@ class FortiOSParser(BaseConfigParser):
 
         routes: list[Route] = []
         for block in [b for b in blocks if b.section in ("router static", "router static6")]:
-            destination = (block.values.get("dst") or block.values.get("dst6") or ["0.0.0.0", "0.0.0.0"])
+            if block.values.get("status") == ["disable"]:
+                continue
+            default = "::/0" if block.section == "router static6" else "0.0.0.0/0"
+            destination = block.values.get("dst") or block.values.get("dst6") or [default]
             dest = _network(destination[0], destination[1]) if len(destination) >= 2 else destination[0]
             routes.append(Route(device=device_id, destination=dest,
+                route_type="blackhole" if block.values.get("blackhole") == ["enable"] else "unicast",
                 next_hop=(block.values.get("gateway") or block.values.get("gateway6") or [None])[0],
                 interface=(block.values.get("device") or [None])[0],
                 vrf=(block.values.get("vrf") or [None])[0],

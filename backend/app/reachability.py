@@ -10,6 +10,7 @@ from .analysis_context import AnalysisContext
 from .models import CanonicalConfig
 from .destination_ranges import trace_destination_ranges
 from .reachability_models import ReachabilityResult, TopologyData
+from .routing import disabled_segments
 from .topology_graph import build_topology_model, segment_node
 
 
@@ -49,6 +50,9 @@ def analyze_reachability(
     if segment_map[source].is_nat_endpoint:
         return _result(**base, result="UNKNOWN",
                        route_reason="NAT公開IPは宛先専用です。Sourceには入口Interfaceを指定してください")
+    for sid in (source, destination):
+        if sid in disabled_segments(config_map[segment_map[sid].device]):
+            return _result(**base, result="NO_ROUTE", route_reason="選択したインターフェースは設定で停止しています")
     if source_mode == "ingress":
         ingress = segment_map[source]
         base["ingress_acl"] = evaluate_ingress_acl(config_map[ingress.device], ingress, flow.original)

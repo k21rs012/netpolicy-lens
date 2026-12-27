@@ -33,16 +33,16 @@ class ExtremeBaseParser(BaseConfigParser):
         current_if: Interface | None = None
         for number, raw in enumerate(self.lines, 1):
             line = raw.strip()
-            if match := re.match(r"create vlan\s+\"?([^\"\s]+)\"?\s+tag\s+(\d+)", line):
+            if match := re.match(r"(?:create|configure) vlan\s+\"?([^\"\s]+)\"?\s+tag\s+(\d+)", line):
                 vid = int(match.group(2)); vlan_names[match.group(1)] = vid
                 vlans[vid] = VLAN(device=device.id, id=vid, name=match.group(1), trace=self.trace(number, raw)); continue
             if match := re.match(r"vlan create\s+(\d+)(?:\s+name\s+\"?([^\"\s]+))?", line):
                 vid = int(match.group(1)); name = match.group(2) or f"VLAN{vid}"
                 vlan_names[name] = vid; vlans[vid] = VLAN(device=device.id, id=vid, name=name, trace=self.trace(number, raw)); continue
-            if match := re.match(r"configure vlan\s+\"?([^\"\s]+)\"?\s+ipaddress\s+(\S+)\s+(\S+)", line):
+            if match := re.match(r"configure vlan\s+\"?([^\"\s]+)\"?\s+ipaddress\s+(\S+)(?:\s+(\S+))?", line):
                 vid = vlan_names.get(match.group(1))
                 if vid is not None:
-                    vlans[vid].gateway = match.group(2); vlans[vid].subnets = [network_value(match.group(2), match.group(3))]
+                    vlans[vid].gateway = match.group(2).split("/")[0]; vlans[vid].subnets = [network_value(match.group(2), match.group(3))]
                 continue
             if match := re.match(r"interface Vlan\s*(\d+)", line, re.I):
                 vid = int(match.group(1)); current_if = Interface(device=device.id, name=f"Vlan{vid}", vlan_id=vid, trace=self.trace(number, raw))
@@ -51,8 +51,37 @@ class ExtremeBaseParser(BaseConfigParser):
                 address = match.group(1) if "/" in match.group(1) else f"{match.group(1)}/{mask_to_prefix(match.group(2) or '255.255.255.255')}"
                 current_if.addresses.append(address); continue
             if not raw.startswith((" ", "\t")): current_if = None
-            if match := re.match(r"(?:configure iproute add|ip route)\s+(\S+)\s+(\S+)", line):
-                routes.append(Route(device=device.id, destination=match.group(1), next_hop=match.group(2), trace=self.trace(number, raw))); continue
+            if match := re.match(r"(?:configure iproute add|ip route)\s+(.+)", line):
+                args = match[1].split()
+                if len(args) < 2 or "disable" in args:
+                    continue
+                dest, hop = args[:2]
+                if dest == "default":
+                    dest = "::/0" if ":" in hop else "0.0.0.0/0"
+                elif "/" not in dest and len(args) >= 3 and args[2] != "enable":
+                    dest, hop = network_value(dest, args[1]), args[2]
+                routes.append(Route(device=device.id, destination=network_value(dest), next_hop=hop,
+                                    trace=self.trace(number, raw)))
+                continue
+            unknown = []
+            if match := re.fullmatch(r'create access-list\s+(\S+)\s+"([^"]+)"\s+"(permit|deny);?"', line):
+                name, fields, action = match.groups()
+                conditions = {}
+                for field in fields.split(";"):
+                    if not field.strip():
+                        continue
+                    key, _, value = field.strip().partition(" ")
+                    if key not in {"protocol", "source-address", "destination-address", "destination-port", "source-port"}:
+                        unknown.append(field)
+                    else:
+                        conditions[key] = value.strip().removeprefix("eq ")
+                policies.append(Policy(id=f"{device.id}:{name}:{number}", device=device.id,
+                    name=name, sequence=number, src=[conditions.get("source-address", "any")],
+                    dst=[conditions.get("destination-address", "any")], protocol=[conditions.get("protocol", "ip")],
+                    src_ports=[conditions.get("source-port", "any")], dst_ports=[conditions.get("destination-port", "any")],
+                    action=action, default_action="permit", unsupported_matches=unknown,
+                    confidence=Confidence.PARTIAL if unknown else Confidence.EXACT, trace=self.trace(number, raw)))
+                continue
             if match := re.match(r"create access-list\s+(\S+)\s+\"?(permit|deny)\s+(\S+)(.*)", line):
                 name, action, protocol, tail = match.groups()
                 src = re.search(r"source-address\s+(\S+)", tail); dst = re.search(r"destination-address\s+(\S+)", tail)
@@ -63,7 +92,7 @@ class ExtremeBaseParser(BaseConfigParser):
                     dst_ports=[port_match.group(1).strip('"') if port_match else "any"], action=action,
                     default_action="permit", trace=self.trace(number, raw)))
                 continue
-            if match := re.match(r"configure access-list\s+(\S+)\s+(?:vlan\s+|ports\s+)(\S+).*\s+(ingress|egress)$", line):
+            if match := re.match(r"configure access-list\s+(?:add\s+)?(\S+)\s+(?:vlan\s+|ports\s+)(\S+).*\s+(ingress|egress)$", line):
                 exos_bindings.append((match.group(1), match.group(2), "in" if match.group(3) == "ingress" else "out")); continue
             if match := re.match(r"filter acl\s+(\d+)\s+type\s+(\S+)", line):
                 voss_acl_direction[int(match.group(1))] = "out" if "out" in match.group(2).lower() else "in"; continue
@@ -108,33 +137,42 @@ class ExtremeBaseParser(BaseConfigParser):
             if svi: svi.segment_id = seg_id
         segment_by_vlan = {segment.vlan_id: segment.id for segment in segments if segment.vlan_id is not None}
         interface_by_name = {interface.name: interface for interface in interfaces}
-        for acl, target, direction in exos_bindings:
+        definitions = policies
+        policies = [p for p in definitions if not any(p.name == b[0] for b in exos_bindings)]
+        for acl, target, direction in dict.fromkeys(exos_bindings):
             segment_id = next((segment.id for segment in segments
                                if segment.name.lower() == target.strip('"').lower()), None)
             iface = interface_by_name.get(target)
             if iface: segment_id = iface.segment_id
-            for policy in policies:
-                if policy.name != acl: continue
+            for definition in definitions:
+                if definition.name != acl: continue
+                policy = definition.model_copy(deep=True)
+                if sum(b[0] == acl for b in exos_bindings) > 1:
+                    policy.id += f":{direction}:{target}"
+                policies.append(policy)
                 policy.direction = direction; policy.interface = target
                 policy.chain_id = f"{direction}:{target}:{acl}"
                 if segment_id and direction == "in": policy.src_segments = [segment_id]
                 if segment_id and direction == "out": policy.dst_segments = [segment_id]
         for (acl, ace), data in voss_aces.items():
-            binding = next((item for item in voss_bindings if item[0] == acl), None)
-            direction = binding[2] if binding else "unknown"; vlan_id = binding[1] if binding else None
-            segment_id = segment_by_vlan.get(vlan_id) if vlan_id is not None else None
-            policies.append(Policy(id=f"{device.id}:acl-{acl}:{ace}", device=device.id,
-                name=f"acl-{acl}", sequence=ace, src=[str(data.get("src", "any"))],
-                dst=[str(data.get("dst", "any"))], protocol=[str(data.get("protocol", "ip"))],
-                ip_version=data.get("family"), enabled=data.get("enabled", True),
-                confidence=Confidence.PARTIAL if data.get("unknown") else Confidence.EXACT,
-                unsupported_matches=[str(data["unknown"])] if data.get("unknown") else [],
-                src_ports=[str(data.get("src_port", "any"))],
-                dst_ports=[str(data.get("port", "any"))], action=str(data.get("action", "unknown")),
-                direction=direction, interface=f"Vlan{vlan_id}" if vlan_id is not None else None,
-                src_segments=[segment_id] if segment_id and direction == "in" else [],
-                chain_id=f"{direction}:vlan-{vlan_id}:acl-{acl}" if binding else None,
-                trace=self.trace(int(data.get("line", 0)), self.lines[int(data.get("line", 1)) - 1]) if data.get("line") else None))
+            bindings = list(dict.fromkeys(b for b in voss_bindings if b[0] == acl))
+            for binding in bindings or [None]:
+                direction = binding[2] if binding else "unknown"; vlan_id = binding[1] if binding else None
+                segment_id = segment_by_vlan.get(vlan_id) if vlan_id is not None else None
+                suffix = f":{direction}:{vlan_id}" if len(bindings) > 1 else ""
+                policies.append(Policy(id=f"{device.id}:acl-{acl}:{ace}{suffix}", device=device.id,
+                    name=f"acl-{acl}", sequence=ace, src=[str(data.get("src", "any"))],
+                    dst=[str(data.get("dst", "any"))], protocol=[str(data.get("protocol", "ip"))],
+                    ip_version=data.get("family"), enabled=data.get("enabled", True),
+                    confidence=Confidence.PARTIAL if data.get("unknown") else Confidence.EXACT,
+                    unsupported_matches=[str(data["unknown"])] if data.get("unknown") else [],
+                    src_ports=[str(data.get("src_port", "any"))],
+                    dst_ports=[str(data.get("port", "any"))], action=str(data.get("action", "unknown")),
+                    direction=direction, interface=f"Vlan{vlan_id}" if vlan_id is not None else None,
+                    src_segments=[segment_id] if segment_id and direction == "in" else [],
+                    dst_segments=[segment_id] if segment_id and direction == "out" else [],
+                    chain_id=f"{direction}:vlan-{vlan_id}:acl-{acl}" if binding else None,
+                    trace=self.trace(int(data.get("line", 0)), self.lines[int(data.get("line", 1)) - 1]) if data.get("line") else None))
         return CanonicalConfig(device=device, interfaces=interfaces, vlans=list(vlans.values()),
             segments=segments, routes=routes, policies=policies)
 @ParserRegistry.register
@@ -143,7 +181,7 @@ class ExtremeEXOSParser(ExtremeBaseParser):
 
     @classmethod
     def detect(cls, config: str) -> float:
-        score = 0.55 if re.search(r"(?m)^create vlan .+ tag \d+", config) else 0
+        score = 0.55 if re.search(r"(?m)^(?:create|configure) vlan .+ tag \d+", config) else 0
         score += 0.25 if re.search(r"(?m)^configure (?:snmp sysName|vlan|ports)", config) else 0
         score += 0.15 if re.search(r"(?m)^configure iproute add", config) else 0
         return min(score, 1.0)

@@ -9,6 +9,7 @@ from ..policy_utils import service_fields
 from .services import resolve_services, service
 from .base import BaseConfigParser
 from .common import hostname_from, interface_networks, slug
+from .junos_filters import JunosFilters
 from .junos_hier import hierarchical_to_set, is_hierarchical_junos
 from .registry import ParserRegistry
 
@@ -25,6 +26,8 @@ class JunosBaseParser(BaseConfigParser):
 
     @classmethod
     def detect(cls, config: str) -> float:
+        if re.search(r"(?m)^set interfaces ethernet \S+ (?:vif \d+ )?address ", config):
+            return 0.0
         score = 0.0
         score += 0.4 if re.search(r"(?m)^set interfaces \S+", config) else 0
         score += 0.25 if re.search(r"(?m)^set system host-name", config) else 0
@@ -34,6 +37,8 @@ class JunosBaseParser(BaseConfigParser):
             score = max(score, 0.35)
             score += 0.2 if re.search(r"(?m)^security\s*\{", config) else 0
             score += 0.1 if re.search(r"(?m)^routing-options\s*\{", config) else 0
+        if cls.network_os == "junos" and re.search(r"(?m)^set security (?:policies|zones|nat) ", config):
+            return min(score, 0.75)
         return min(score, 1.0)
 
     def __init__(self, config: str, source_file: str):
@@ -65,6 +70,8 @@ class JunosBaseParser(BaseConfigParser):
         policy_data: dict[tuple[str, str, str], dict] = defaultdict(lambda: {"src": [], "dst": [], "apps": [], "action": "unknown", "line": 0, "raw": "", "partial": False})
         global_policy_data: dict[str, dict] = defaultdict(lambda: {"from": [], "to": [], "src": [], "dst": [], "apps": [], "action": "unknown", "line": 0, "raw": "", "partial": False})
         unsupported: list[ParserWarning] = []
+        disabled = set()
+        filters = JunosFilters()
         inactive = tuple("set " + line.strip()[11:] for line in self.lines if line.strip().startswith("deactivate "))
         applied_groups = {match.group(1) for raw in self.lines
                           if (match := re.match(r"set apply-groups\s+(\S+)", raw.strip()))}
@@ -75,6 +82,10 @@ class JunosBaseParser(BaseConfigParser):
             if match := re.match(r"set groups (\S+) (.+)", line):
                 if match.group(1) not in applied_groups: continue
                 line = "set " + match.group(2)
+            if match := re.fullmatch(r"set interfaces (\S+)(?: unit (\d+))? disable", line):
+                disabled.add(f"{match[1]}.{match[2]}" if match[2] else match[1])
+            if self.network_os == "junos" and (" filter " in line or line.startswith("set firewall ")):
+                filters.read(line, self.trace(n, raw))
             if match := re.match(r"set interfaces (\S+) unit (\S+) family (inet6?|ethernet-switching) address (\S+)", line):
                 name = f"{match.group(1)}.{match.group(2)}"; iface = ifaces.setdefault(name, Interface(device=device_id, name=name, trace=self.trace(n, raw)))
                 if match.group(4) not in iface.addresses: iface.addresses.append(match.group(4))
@@ -135,9 +146,13 @@ class JunosBaseParser(BaseConfigParser):
             elif match := re.match(r"set routing-instances \S+ routing-options static route (\S+) (?:next-hop|qualified-next-hop) (\S+)", line):
                 instance = line.split()[2]
                 routes.append(Route(device=device_id, destination=match.group(1), next_hop=match.group(2), vrf=instance, trace=self.trace(n, raw)))
+            elif re.fullmatch(r"set security nat (?:source|destination|static) rule-set \S+ (?:from|to) (?:zone|interface) \S+", line):
+                continue  # These selectors are processed by scope_junos_nat.
             elif line.startswith(("set security policies ", "set security nat ", "set security zones ")):
                 unsupported.append(ParserWarning(device=device_id, line=self.trace(n, raw).line_start,
                     config=line, reason="unsupported security statement", parser=self.parser_id))
+        for iface in ifaces.values():
+            iface.disabled = iface.name in disabled or iface.name.split(".")[0] in disabled
         vlans: list[VLAN] = []
         for name, vrf in interface_vrfs.items():
             if name in ifaces: ifaces[name].vrf = vrf
@@ -162,7 +177,13 @@ class JunosBaseParser(BaseConfigParser):
                 iface.segment_id = f"{device_id}-vlan-{vlan.id}"
                 segments.append(Segment(id=iface.segment_id, name=vlan.name, type="vlan", device=device_id,
                     vlan_id=vlan.id, networks=vlan.subnets, vrf=iface.vrf))
-        policies: list[Policy] = []
+        if self.network_os == "junos":
+            for iface in ifaces.values():
+                if iface.addresses and not iface.segment_id:
+                    iface.segment_id = f"{device_id}-if-{slug(iface.name)}"
+                    segments.append(Segment(id=iface.segment_id, name=iface.name, type="interface",
+                        device=device_id, networks=interface_networks(iface.addresses), vrf=iface.vrf))
+        policies = filters.policies(ifaces)
         warnings: list[ParserWarning] = []
         address_values = {item.name: item.values for item in addresses}
 
@@ -173,12 +194,9 @@ class JunosBaseParser(BaseConfigParser):
             return [value for member in address_sets.get(name, [])
                     for value in resolve_address_set(member, seen | {name})]
 
-        def resolve_policy_addresses(names: list[str]) -> list[str]:
-            result: list[str] = []
-            for name in names or ["any"]:
-                resolved = resolve_address_set(name)
-                result.extend(resolved or [name])
-            return list(dict.fromkeys(result))
+        def policy_addresses(names: list[str]) -> list[str]:
+            aliases = {"any-ipv4": "0.0.0.0/0", "any-ipv6": "::/0"}
+            return [aliases.get(name, name) for name in names] or ["any"]
 
         addresses.extend(AddressObject(device=device_id, name=name, values=resolve_address_set(name))
             for name in address_sets)
@@ -209,7 +227,7 @@ class JunosBaseParser(BaseConfigParser):
 
         for seq, ((from_zone, to_zone, name), data) in enumerate(policy_data.items(), 1):
             policies.append(Policy(id=f"{device_id}:{from_zone}:{to_zone}:{name}", device=device_id, name=name, sequence=seq,
-                src=data["src"] or ["any"], dst=data["dst"] or ["any"], src_segments=[zones[from_zone].segment_id] if from_zone in zones else [],
+                src=policy_addresses(data["src"]), dst=policy_addresses(data["dst"]), src_segments=[zones[from_zone].segment_id] if from_zone in zones else [],
                 dst_segments=[zones[to_zone].segment_id] if to_zone in zones else [], **conditions(data),
                 action=data["action"], direction="zone", from_zone=from_zone, to_zone=to_zone,
                 chain_id=f"zone:{from_zone}:{to_zone}",
@@ -235,7 +253,7 @@ class JunosBaseParser(BaseConfigParser):
                     sequence += 1
                     policies.append(Policy(id=f"{device_id}:global:{name}:{from_zone}:{to_zone}", device=device_id,
                         name=name, sequence=sequence, order=1_000_000 + sequence,
-                        src=data["src"] or ["any"], dst=data["dst"] or ["any"],
+                        src=policy_addresses(data["src"]), dst=policy_addresses(data["dst"]),
                         src_segments=[zones[from_zone].segment_id], dst_segments=[zones[to_zone].segment_id],
                         **fields,
                         action=data["action"], direction="zone", from_zone=from_zone, to_zone=to_zone,
@@ -289,7 +307,9 @@ class JuniperSRXParser(JunosBaseParser):
     @classmethod
     def detect(cls, config: str) -> float:
         base = super().detect(config)
-        if "set security policies" in config and "set security zones" in config: base += 0.2
-        elif "set security zones" in config and "set security nat" in config: base += 0.2
+        if re.search(r"(?m)^set security (?:policies|zones|nat) ", config):
+            base += 0.2
+        elif not is_hierarchical_junos(config):
+            base *= 0.5
         if is_hierarchical_junos(config) and re.search(r"(?m)^\s*(?:policies|zones)\s*\{", config): base += 0.25
         return min(base, 1.0)

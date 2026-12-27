@@ -82,7 +82,9 @@ class CiscoBaseParser(BaseConfigParser):
                     nat_commands.append(self.trace(number, raw))
                 continue
             if current_if:
-                if match := re.match(r"description\s+(.+)", line): current_if.description = match.group(1)
+                if line in {"shutdown", "no shutdown"}:
+                    current_if.disabled = line == "shutdown"
+                elif match := re.match(r"description\s+(.+)", line): current_if.description = match.group(1)
                 elif match := re.match(r"ip address\s+(\S+)(?:\s+(\S+))?", line):
                     if match.group(1) == "dhcp":
                         dhcp_interfaces.add(current_if.name)
@@ -207,6 +209,8 @@ class CiscoNXOSParser(CiscoBaseParser):
         score = 0.0
         score += 0.55 if re.search(r"(?mi)^(?:!Command: show running-config|version .*NX-?OS|boot nxos)", config) else 0
         score += 0.2 if re.search(r"(?m)^feature (?:interface-vlan|nxapi|vpc|ospf)", config) else 0
+        if re.search(r"(?m)^feature interface-vlan", config) and re.search(r"(?m)^ip access-list \S+\s*$", config):
+            score += 0.4
         score += 0.15 if re.search(r"(?m)^interface Ethernet\d+/", config) else 0
         score += 0.1 if re.search(r"(?m)^hostname \S+", config) else 0
         return min(score, 1.0)

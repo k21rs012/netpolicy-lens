@@ -42,6 +42,16 @@ def active_routes(config: CanonicalConfig, vrf: str | None) -> list[Route]:
     for route in config.routes:
         if route.vrf != vrf:
             continue
+        # Pre-normalization snapshots may contain a literal "default".
+        destination = route.destination
+        if destination == "default":
+            destination = "::/0" if ":" in (route.next_hop or "") else "0.0.0.0/0"
+        try:
+            destination = str(ipaddress.ip_network(destination, strict=False))
+        except ValueError:
+            continue
+        if destination != route.destination:
+            route = route.model_copy(update={"destination": destination})
         if route.options:
             for option in route.options:
                 distance = option.metric if option.metric is not None else route.metric if route.metric is not None else 1
@@ -67,8 +77,19 @@ def destination_spans_routes(config: CanonicalConfig, vrf: str | None, addresses
     )
 
 
+def disabled_segments(config: CanonicalConfig) -> set[str]:
+    # An enabled L2 access port does not make a shutdown SVI routable.
+    routed = {i.segment_id for i in config.interfaces if i.addresses}
+    members = [i for i in config.interfaces if i.segment_id and (i.addresses or i.segment_id not in routed)]
+    disabled = {i.segment_id for i in members if i.disabled}
+    return disabled.difference(i.segment_id for i in members if not i.disabled)
+
+
 def route_candidates(config: CanonicalConfig, destination: Segment,
                      ingress: Segment | None, ip_version: int | None) -> list[RouteCandidate] | None:
+    disabled = disabled_segments(config)
+    if ingress and ingress.id in disabled:
+        return [RouteCandidate(None, "入口インターフェースが設定で停止しています", result="NO_ROUTE")]
     vrf = ingress.vrf if ingress else None
     if ingress and any(i.segment_id == ingress.id and i.policy_route_map for i in config.interfaces):
         return [RouteCandidate(None, "PBR configured (unsupported match)", result="UNKNOWN")]
@@ -90,7 +111,7 @@ def route_candidates(config: CanonicalConfig, destination: Segment,
         visited = visited | {address}
         connected = []
         for segment in config.segments:
-            if segment.vrf != vrf or segment.is_nat_endpoint:
+            if segment.vrf != vrf or segment.is_nat_endpoint or segment.id in disabled:
                 continue
             for raw in segment.networks:
                 network = ipaddress.ip_network(raw, strict=False)
@@ -136,7 +157,7 @@ def route_candidates(config: CanonicalConfig, destination: Segment,
             scope = hop.partition("%")[2] if hop else None
             interface = scope or route.interface
             if interface:
-                matches = [i.segment_id for i in config.interfaces if interface in {i.name, i.zone}
+                matches = [i.segment_id for i in config.interfaces if not i.disabled and interface in {i.name, i.zone}
                            and i.segment_id and any(s.id == i.segment_id and s.vrf == vrf for s in config.segments)]
                 result.extend(RouteCandidate(sid, route.destination, hop or inherited_hop) for sid in dict.fromkeys(matches))
                 if not matches:
@@ -158,6 +179,6 @@ def route_candidates(config: CanonicalConfig, destination: Segment,
     if all(c.result == "NO_ROUTE" and c.evidence == "next-hopへの経路がありません" for c in resolved):
         if config.device.features.get("dynamic_routing", False):
             return [RouteCandidate(None, "dynamic routing configured (RIB unavailable)", result="UNKNOWN")]
-        if not config.routes:
+        if not config.routes and not disabled:
             return None
     return list(dict.fromkeys(resolved))
